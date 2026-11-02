@@ -1,0 +1,10 @@
+{
+  "name": "researchdb-database-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CS 4604 ResearchDB PostgreSQL database starter",
+  "scripts": { "test": "node verify.mjs" },
+  "engines": { "node": ">=20" },
+  "devDependencies": { "@electric-sql/pglite": "0.2.15" }
+}
