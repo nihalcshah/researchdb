@@ -1,0 +1,31 @@
+<%- include('../top') %>
+<% labs.forEach(lab => { %>
+<div class="cols wide-left">
+  <form method="post" action="<%= base %>/labs/<%= lab.lab_id %>">
+    <div class="box">
+      <h2>Lab Details</h2>
+      <label>Lab Name <input name="name" value="<%= lab.name %>"></label>
+      <div class="grid2">
+        <label>Department <input name="department_name" value="<%= lab.department_name %>"></label>
+        <label>Location <input name="location" value="<%= lab.location %>"></label>
+      </div>
+      <label>Website <input name="website" value="<%= lab.website || '' %>"></label>
+      <label>Description <textarea name="description" rows="3"><%= lab.description || '' %></textarea></label>
+    </div>
+    <div class="right"><button>Save Lab</button></div>
+  </form>
+  <div>
+    <div class="box">
+      <h2>Professors</h2>
+      <% lab.professors.forEach(p => { %><p class="tight"><%= p.name %></p><% }) %>
+    </div>
+    <div class="box">
+      <h2>Projects in this lab</h2>
+      <% lab.projects.forEach(p => { %><p class="tight"><%= p.project_title %></p><% }) %>
+    </div>
+  </div>
+</div>
+<% }) %>
+</main>
+</body>
+</html>

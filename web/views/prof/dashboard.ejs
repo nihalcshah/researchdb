@@ -1,0 +1,34 @@
+<%- include('../top') %>
+<div class="cols wide-left">
+  <div>
+    <div class="tiles four">
+      <div><b><%= stats.active_projects %></b><span>Active projects</span></div>
+      <div><b><%= stats.open_openings %></b><span>Open openings</span></div>
+      <div><b><%= stats.applications %></b><span>Applications</span></div>
+      <div><b><%= stats.not_reviewed %></b><span>Not yet reviewed</span></div>
+    </div>
+    <div class="box tall">
+      <h2>My openings</h2>
+      <table>
+        <tr><th>Opening</th><th>Project</th><th>Status</th><th>Positions</th><th>Apps</th><th>Deadline</th></tr>
+        <% openings.forEach(o => { %>
+        <tr>
+          <td><a href="<%= base %>/projects?project=<%= o.project_id %>&opening=<%= o.opening_id %>"><%= o.opening_title %></a></td>
+          <td><%= o.project_title %></td>
+          <td><%= o.opening_status %></td>
+          <td><%= o.no_of_positions %></td>
+          <td><a href="<%= base %>/applications?opening=<%= o.opening_id %>"><%= o.apps %></a></td>
+          <td><%= day(o.application_deadline) %></td>
+        </tr>
+        <% }) %>
+      </table>
+    </div>
+  </div>
+  <div class="box tall">
+    <h2>Suggested Students</h2>
+    <% suggested.forEach(name => { %><p class="tight"><%= name %></p><% }) %>
+  </div>
+</div>
+</main>
+</body>
+</html>

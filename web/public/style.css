@@ -1,0 +1,45 @@
+body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 15px; }
+a { color: inherit; }
+.bar { display: flex; align-items: center; gap: 32px; padding: 0 20px; height: 64px; background: #c3c3c3; border-bottom: 2px solid #000; }
+.bar a { text-decoration: none; font-size: 17px; }
+.bar .brand { margin-right: 24px; }
+.bar a.on { font-weight: bold; text-decoration: underline; }
+main { padding: 28px 40px; }
+h2 { font-size: 18px; font-weight: normal; margin: 0 0 12px; }
+h3 { font-size: 15px; margin: 0 0 8px; }
+.box { border: 3px solid #000; padding: 14px 18px; margin-bottom: 20px; background: #fff; }
+.box.thin { border-width: 1px; border-color: #888; border-radius: 4px; }
+.box.tall { min-height: 420px; }
+.card { padding: 10px 18px; }
+.cols { display: grid; gap: 40px; align-items: start; }
+.cols.wide-left { grid-template-columns: 2fr 1fr; }
+.cols.wide-right { grid-template-columns: 1fr 2.5fr; }
+.narrow { max-width: 800px; margin: 0 auto 20px; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: normal; padding: 6px 8px; }
+td { padding: 6px 8px; vertical-align: top; }
+table.inner th, table.inner td { padding: 3px 6px 3px 0; }
+label { display: block; margin-bottom: 10px; }
+input, select, textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 3px; padding: 5px; font: inherit; border: 2px solid #000; }
+input[disabled] { background: #f2f2f2; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 24px; }
+button, .button { display: inline-block; padding: 6px 16px; font: inherit; background: #fff; border: 2px solid #000; cursor: pointer; text-decoration: none; color: #000; }
+.right { text-align: right; }
+.row { display: flex; justify-content: space-between; margin: 4px 0; }
+.search { display: flex; gap: 10px; max-width: 400px; margin-bottom: 20px; }
+.search input { margin: 0; }
+.tiles { display: flex; gap: 12px; }
+.tiles > div { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 10px; }
+.tiles.four > div { border: 1px solid #888; border-radius: 4px; margin-bottom: 20px; }
+.tiles b { font-size: 22px; }
+.tiles span { font-size: 12px; }
+.steps { display: flex; justify-content: space-between; }
+.steps .on { font-weight: bold; text-decoration: underline; }
+.tight { margin: 2px 0; }
+.indent { padding-left: 16px; }
+a.current { font-weight: bold; }
+form.inline { display: flex; gap: 6px; }
+form.inline select { width: auto; margin: 0; }
+.error { border: 2px solid #b00; color: #b00; padding: 8px 12px; }
+table.inner td:first-child { width: 45%; }

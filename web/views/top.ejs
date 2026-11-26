@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ResearchMatch</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/">ResearchMatch</a>
+  <% if (typeof role !== 'undefined' && role === 'student') { %>
+    <a href="<%= base %>" class="<%= tab === 'dashboard' ? 'on' : '' %>">Dashboard</a>
+    <a href="<%= base %>/openings" class="<%= tab === 'browse' ? 'on' : '' %>">Browse Openings</a>
+    <a href="<%= base %>/applications" class="<%= tab === 'applications' ? 'on' : '' %>">My Applications</a>
+    <a href="<%= base %>/profile" class="<%= tab === 'profile' ? 'on' : '' %>">My Profile</a>
+  <% } else if (typeof role !== 'undefined' && role === 'prof') { %>
+    <a href="<%= base %>" class="<%= tab === 'dashboard' ? 'on' : '' %>">Dashboard</a>
+    <a href="<%= base %>/labs" class="<%= tab === 'labs' ? 'on' : '' %>">My Labs</a>
+    <a href="<%= base %>/projects" class="<%= tab === 'projects' ? 'on' : '' %>">Projects &amp; Openings</a>
+    <a href="<%= base %>/students" class="<%= tab === 'students' ? 'on' : '' %>">Find Students</a>
+  <% } %>
+</header>
+<main>
+<% if (typeof error !== 'undefined' && error) { %><p class="error"><%= error %></p><% } %>

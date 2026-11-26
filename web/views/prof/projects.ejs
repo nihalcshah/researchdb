@@ -1,0 +1,89 @@
+<%- include('../top') %>
+<div class="cols wide-right">
+  <div class="box">
+    <h2>My Projects</h2>
+    <% projects.forEach(p => { %>
+      <p class="tight"><a href="<%= base %>/projects?project=<%= p.project_id %>" class="<%= project && p.project_id === project.project_id ? 'current' : '' %>"><%= p.project_title %></a></p>
+      <% p.openings.forEach(o => { %>
+        <p class="tight indent"><a href="<%= base %>/projects?project=<%= p.project_id %>&opening=<%= o.opening_id %>" class="<%= opening && o.opening_id === opening.opening_id ? 'current' : '' %>"><%= o.opening_title %></a></p>
+      <% }) %>
+    <% }) %>
+  </div>
+  <% if (project) { %>
+  <form class="box" method="post" action="<%= base %>/projects/<%= project.project_id %>">
+    <h2>Edit Project</h2>
+    <div class="grid3">
+      <label>Title <input name="project_title" value="<%= project.project_title %>"></label>
+      <label>Lab <select name="lab_id">
+        <% labs.forEach(l => { %><option value="<%= l.lab_id %>" <%= l.lab_id === project.lab_id ? 'selected' : '' %>><%= l.name %></option><% }) %></select></label>
+      <label>Leads <input value="<%= leads %>" disabled></label>
+      <label>Start Date <input type="date" name="start_date" value="<%= iso(project.start_date) %>"></label>
+      <label>End Date <input type="date" name="end_date" value="<%= iso(project.end_date) %>"></label>
+      <label>Status <select name="project_status">
+        <% ['planned', 'active', 'completed', 'cancelled'].forEach(s => { %><option <%= project.project_status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+    </div>
+    <label>Description <textarea name="description" rows="2"><%= project.description || '' %></textarea></label>
+    <button>Save</button>
+  </form>
+  <% } %>
+</div>
+
+<% if (opening) { %>
+<div class="cols wide-right">
+  <form class="box" method="post" action="<%= base %>/openings/<%= opening.opening_id %>">
+    <h2>Opening Info</h2>
+    <div class="grid2">
+      <label>Project <select name="project_id">
+        <% projects.forEach(p => { %><option value="<%= p.project_id %>" <%= p.project_id === opening.project_id ? 'selected' : '' %>><%= p.project_title %></option><% }) %></select></label>
+      <label>Status <select name="opening_status">
+        <% ['draft', 'open', 'closed', 'filled'].forEach(s => { %><option <%= opening.opening_status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+    </div>
+    <label>Opening Title <input name="opening_title" value="<%= opening.opening_title %>"></label>
+    <label>Description <textarea name="description" rows="2"><%= opening.description %></textarea></label>
+    <div class="grid2">
+      <label># Positions <input type="number" name="no_of_positions" value="<%= opening.no_of_positions %>"></label>
+      <label>Hours Wk <input type="number" name="hours_per_week" step="any" value="<%= num(opening.hours_per_week) %>"></label>
+      <label>Work Mode <select name="work_mode">
+        <% ['Remote', 'In-Person', 'Hybrid'].forEach(w => { %><option <%= opening.work_mode === w ? 'selected' : '' %>><%= w %></option><% }) %></select></label>
+      <label>Deadline <input type="date" name="application_deadline" value="<%= iso(opening.application_deadline) %>"></label>
+    </div>
+    <button>Save</button>
+  </form>
+  <div>
+    <form class="box" method="post" action="<%= base %>/openings/<%= opening.opening_id %>/skills">
+      <h2>Skill Requirements</h2>
+      <table class="inner">
+        <tr><th>Skill</th><th>Type</th><th>Proficiency</th></tr>
+        <% [...skills, { skill_name: '', requirement_type: '', min_proficiency: '' }].forEach(r => { %>
+        <tr>
+          <td><select name="skill_name"><option value=""></option>
+            <% allSkills.forEach(a => { %><option <%= r.skill_name === a.name ? 'selected' : '' %>><%= a.name %></option><% }) %></select></td>
+          <td><select name="requirement_type">
+            <% ['Required', 'Preferred'].forEach(t => { %><option <%= r.requirement_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></td>
+          <td><input type="number" name="min_proficiency" min="1" max="5" value="<%= r.min_proficiency %>"></td>
+        </tr>
+        <% }) %>
+      </table>
+      <button>Save</button>
+    </form>
+    <form class="box" method="post" action="<%= base %>/openings/<%= opening.opening_id %>/courses">
+      <h2>Course Requirements</h2>
+      <table class="inner">
+        <tr><th>Course</th><th>Type</th></tr>
+        <% [...courses, { course_code: '', requirement_type: '' }].forEach(r => { %>
+        <tr>
+          <td><select name="course_code"><option value=""></option>
+            <% allCourses.forEach(a => { %><option <%= r.course_code === a.course_code ? 'selected' : '' %>><%= a.course_code %></option><% }) %></select></td>
+          <td><select name="requirement_type">
+            <% ['Required', 'Preferred'].forEach(t => { %><option <%= r.requirement_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></td>
+        </tr>
+        <% }) %>
+      </table>
+      <button>Save</button>
+    </form>
+  </div>
+</div>
+<% } %>
+</main>
+</body>
+</html>

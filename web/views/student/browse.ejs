@@ -1,0 +1,36 @@
+<%- include('../top') %>
+<form method="get" class="cols wide-right">
+  <div class="box">
+    <h2>Filters</h2>
+    <label>Department
+      <select name="department"><option value=""></option>
+        <% departments.forEach(d => { %><option <%= f.department === d.department_name ? 'selected' : '' %>><%= d.department_name %></option><% }) %>
+      </select></label>
+    <label>Research Area
+      <select name="area"><option value=""></option>
+        <% areas.forEach(a => { %><option <%= f.area === a.area_name ? 'selected' : '' %>><%= a.area_name %></option><% }) %>
+      </select></label>
+    <label>Max hours / week
+      <input type="number" name="max_hours" min="0" step="any" value="<%= f.max_hours || '' %>"></label>
+    <label>Work Mode
+      <select name="work_mode"><option value=""></option>
+        <% ['Remote', 'In-Person', 'Hybrid'].forEach(w => { %><option <%= f.work_mode === w ? 'selected' : '' %>><%= w %></option><% }) %>
+      </select></label>
+  </div>
+  <div>
+    <div class="search">
+      <input type="search" name="q" placeholder="Search" value="<%= f.q || '' %>">
+      <button>Search</button>
+    </div>
+    <% results.forEach(r => { %>
+    <div class="box card">
+      <div class="row"><span><%= r.o.opening_title %></span><span>Match <%= pct(r.match_percent) %></span></div>
+      <div>due <%= day(r.o.application_deadline) %></div>
+      <div class="row"><span><%= num(r.o.hours_per_week) %> hrs/week &nbsp; <%= r.o.work_mode %></span><a href="<%= base %>/openings/<%= r.opening_id %>">View</a></div>
+    </div>
+    <% }) %>
+  </div>
+</form>
+</main>
+</body>
+</html>
