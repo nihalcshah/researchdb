@@ -1,0 +1,16 @@
+<%- include('../top') %>
+<div class="box narrow">
+  <h2>New <%= recordType %></h2>
+  <% if (typeof prerequisite !== 'undefined' && prerequisite) { %>
+    <p><%= prerequisite.message %></p>
+    <p><a class="button" href="<%= base + prerequisite.path %>"><%= prerequisite.label %></a></p>
+  <% } else { %>
+    <form method="post" action="<%= base + action %>">
+      <%- include(fields, values) %>
+      <button>Create <%= recordType %></button>
+    </form>
+  <% } %>
+</div>
+</main>
+</body>
+</html>

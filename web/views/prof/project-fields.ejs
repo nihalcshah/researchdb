@@ -1,0 +1,22 @@
+<div class="grid3">
+  <label>Title <input name="project_title" required value="<%= project.project_title %>"></label>
+  <label>Lab <select name="lab_id" required>
+    <% if (!project.lab_id) { %><option value="">Choose a lab</option><% } %>
+    <% labs.forEach(l => { %><option value="<%= l.lab_id %>" <%= l.lab_id === project.lab_id ? 'selected' : '' %>><%= l.name %></option><% }) %>
+  </select></label>
+  <% if (typeof leads !== 'undefined') { %><label>Leads <input value="<%= leads %>" disabled></label><% } %>
+  <label>Start Date <input type="date" name="start_date" required value="<%= iso(project.start_date) %>"></label>
+  <label>End Date <input type="date" name="end_date" value="<%= iso(project.end_date) %>"></label>
+  <label>Status <select name="project_status">
+    <% projectStatuses.forEach(s => { %><option value="<%= s %>" <%= project.project_status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+  </select></label>
+</div>
+<label>Description <textarea name="description" rows="2"><%= project.description %></textarea></label>
+<% if (typeof researchAreas !== 'undefined' && researchAreas.length) { %>
+  <fieldset class="research-areas">
+    <legend>Research Areas (optional)</legend>
+    <% researchAreas.forEach(a => { %>
+      <label><input type="checkbox" name="area_name" value="<%= a.area_name %>"> <%= a.area_name %></label>
+    <% }) %>
+  </fieldset>
+<% } %>

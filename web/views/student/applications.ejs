@@ -1,16 +1,13 @@
 <%- include('../top') %>
-<% const steps = [['submitted', 'Submitted'], ['under_review', 'Under Review'], ['interview', 'Interview'], ['accepted', 'Accepted/Rejected']]; %>
+<h2>My Applications</h2>
+<% if (!applications.length) { %>
+  <p>You haven’t submitted any applications.</p>
+<% } %>
 <% applications.forEach(a => { %>
-<div class="box card narrow">
-  <p><%= a.opening_title %></p>
-  <% if (a.status === 'rejected' || a.status === 'withdrawn') { %>
-    <p><%= a.status === 'rejected' ? 'Rejected' : 'Withdrawn' %></p>
-  <% } else { %>
-    <div class="steps">
-      <% steps.forEach(([key, label]) => { %><span class="<%= a.status === key ? 'on' : '' %>"><%= label %></span><% }) %>
-    </div>
-  <% } %>
-</div>
+  <div class="box card narrow">
+    <p><%= a.opening_title %></p>
+    <p>Status: <strong><%= statusLabels[a.status] %></strong></p>
+  </div>
 <% }) %>
 </main>
 </body>

@@ -1,37 +1,72 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
-import { db, query, demoMatches, demoApplicantReview } from './db.js';
+import { db, query, professorMatches, applicantReview, studentMatches } from './db.js';
+import { InputError, optionalText, requiredText, numberField, choice, dateField, recordId, formRows } from './validation.js';
 
-const app = express();
+export const app = express();
 app.set('view engine', 'ejs');
 app.set('views', fileURLToPath(new URL('./views', import.meta.url)));
 app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))));
 app.use(express.urlencoded({ extended: false }));
 
 // ---------- helpers ----------
-const day = d => (d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
+const day = d => (d ? new Date(d).toLocaleDateString('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+}) : '');
 const iso = d => (d ? new Date(d).toISOString().slice(0, 10) : '');
-const num = v => (v === null || v === undefined ? '' : String(Number(v)));
-const pct = v => (v === null || v === undefined ? '' : `${v}%`);
-const blank = v => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
-const arr = v => (v === undefined ? [] : [].concat(v));
-app.locals.day = day;
-app.locals.iso = iso;
-app.locals.num = num;
-app.locals.pct = pct;
+const num = v => (v === null || v === undefined || v === '' ? '' : String(Number(v)));
+const pct = v => (v === null || v === undefined ? '—' : `${Number(v)}%`);
+const statusLabels = {
+  submitted: 'Submitted', under_review: 'Under Review', interview: 'Interview',
+  accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn',
+};
+const projectStatuses = ['planned', 'active', 'completed', 'cancelled'];
+const openingStatuses = ['draft', 'open', 'closed', 'filled'];
+const workModes = ['Remote', 'In-Person', 'Hybrid'];
+const requirementTypes = ['Required', 'Preferred'];
+Object.assign(app.locals, { day, iso, num, pct, statusLabels, projectStatuses, openingStatuses, workModes, requirementTypes });
 
-// On a database error, go back to the form and show the error message.
-const post = handler => async (req, res) => {
+const constraintMessages = {
+  '23505': 'An entry with these details already exists. Check for duplicate values.',
+  '23503': 'A selected item does not exist. Refresh the page and select it again.',
+  '23502': 'Complete all required fields before saving.',
+  '23514': 'A value is outside the allowed range. Check the form and try again.',
+  '22003': 'A number is outside the allowed range.',
+  '22P02': 'A value has an invalid format.',
+};
+
+function publicError(error) {
+  if (error instanceof InputError) return error;
+  const message = constraintMessages[error.code];
+  return message ? new InputError(message) : null;
+}
+
+// Return to a known form on validation failure, without trusting Referer or exposing SQL errors.
+const post = (returnPath, handler) => async (req, res, next) => {
   try {
-    await handler(req, res);
-  } catch (err) {
-    const back = new URL(req.get('Referer') || '/', 'http://x');
-    back.searchParams.set('error', err.message);
-    res.redirect(back.pathname + back.search);
+    await handler(req, res, req.body ?? {});
+  } catch (error) {
+    const safe = publicError(error);
+    if (!safe || safe.status !== 400) return next(error);
+    const target = new URL(res.locals.base + returnPath(req), 'http://localhost');
+    target.searchParams.set('error', safe.message);
+    res.redirect(303, target.pathname + target.search);
   }
 };
 
-const APPLICATION_STATUSES = ['submitted', 'under_review', 'interview', 'accepted', 'rejected', 'withdrawn'];
+const hoursFilter = (value, label) => {
+  const text = optionalText(value, label);
+  return text === null ? null : numberField(text, label, { min: 0 });
+};
+
+function requireRow(rows, label) {
+  if (!rows.length) throw new InputError(`${label} not found.`, 404);
+  return rows[0];
+}
+
+const openingAvailable = `pg_temp.opening_accepts_applications(
+  o.opening_status, p.project_status, o.application_deadline, CURRENT_DATE
+)`;
 
 // ---------- choose a user ----------
 app.get('/', async (req, res) => {
@@ -46,7 +81,7 @@ app.get('/', async (req, res) => {
 const student = express.Router({ mergeParams: true });
 app.use('/student/:pid', async (req, res, next) => {
   const [s] = await query('SELECT * FROM researchdb.student WHERE student_pid = $1', [req.params.pid]);
-  if (!s) return res.status(404).send('Student not found');
+  if (!s) throw new InputError('Student not found.', 404);
   res.locals.role = 'student';
   res.locals.base = `/student/${encodeURIComponent(s.student_pid)}`;
   res.locals.error = req.query.error;
@@ -54,27 +89,11 @@ app.use('/student/:pid', async (req, res, next) => {
   next();
 }, student);
 
-async function openingDetails() {
-  const rows = await query(`
-    SELECT o.*, p.project_title, l.name AS lab_name, l.department_name,
-      ARRAY(SELECT area_name FROM researchdb.project_research_area a WHERE a.project_id = p.project_id) AS areas,
-      (SELECT string_agg(pr.name, ', ') FROM researchdb.project_lead pl
-        JOIN researchdb.professor pr ON pr.professor_id = pl.professor_id
-        WHERE pl.project_id = p.project_id) AS leads
-    FROM researchdb.research_opening o
-    JOIN researchdb.research_project p ON p.project_id = o.project_id
-    JOIN researchdb.research_lab l ON l.lab_id = p.lab_id`);
-  return new Map(rows.map(o => [Number(o.opening_id), o]));
-}
-
 // Dashboard
 student.get('/', async (req, res) => {
   const pid = req.student.student_pid;
-  const openings = await openingDetails();
-  const matches = (await demoMatches())
-    .filter(m => m.student_pid === pid)
-    .sort((a, b) => (b.match_percent ?? -1) - (a.match_percent ?? -1))
-    .map(m => ({ ...m, o: openings.get(m.opening_id) }));
+  const matches = (await studentMatches(pid))
+    .sort((a, b) => (b.match_percent ?? -1) - (a.match_percent ?? -1));
   const [counts] = await query(`
     SELECT count(*) FILTER (WHERE status IN ('submitted','under_review','interview'))::int AS active,
            count(*) FILTER (WHERE status = 'interview')::int AS interview,
@@ -87,18 +106,19 @@ student.get('/', async (req, res) => {
 student.get('/openings', async (req, res) => {
   const pid = req.student.student_pid;
   const f = {
-    q: blank(req.query.q), department: blank(req.query.department), area: blank(req.query.area),
-    max_hours: blank(req.query.max_hours), work_mode: blank(req.query.work_mode),
+    q: optionalText(req.query.q, 'search text'),
+    department: optionalText(req.query.department, 'department'),
+    area: optionalText(req.query.area, 'research area'),
+    max_hours: hoursFilter(req.query.max_hours, 'maximum weekly hours'),
+    work_mode: optionalText(req.query.work_mode, 'work mode'),
   };
-  const openings = await openingDetails();
-  const results = (await demoMatches())
-    .filter(m => m.student_pid === pid)
-    .map(m => ({ ...m, o: openings.get(m.opening_id) }))
-    .filter(({ o }) =>
+  if (f.work_mode) choice(f.work_mode, workModes, 'work mode');
+  const results = (await studentMatches(pid))
+    .filter(o =>
       (!f.q || o.opening_title.toLowerCase().includes(f.q.toLowerCase())) &&
       (!f.department || o.department_name === f.department) &&
       (!f.area || o.areas.includes(f.area)) &&
-      (!f.max_hours || Number(o.hours_per_week) <= Number(f.max_hours)) &&
+      (f.max_hours === null || Number(o.hours_per_week) <= f.max_hours) &&
       (!f.work_mode || o.work_mode === f.work_mode));
   const departments = await query('SELECT DISTINCT department_name FROM researchdb.research_lab ORDER BY 1');
   const areas = await query('SELECT area_name FROM researchdb.research_area ORDER BY 1');
@@ -106,24 +126,53 @@ student.get('/openings', async (req, res) => {
 });
 
 // Apply
+async function availableOpening(database, openingId, { lock = false } = {}) {
+  const result = await database.query(`
+    SELECT o.*, l.name AS lab_name, ${openingAvailable} AS available,
+      (SELECT string_agg(pr.name, ', ' ORDER BY pr.name) FROM researchdb.project_lead pl
+        JOIN researchdb.professor pr ON pr.professor_id = pl.professor_id
+        WHERE pl.project_id = p.project_id) AS leads
+    FROM researchdb.research_opening o
+    JOIN researchdb.research_project p ON p.project_id = o.project_id
+    JOIN researchdb.research_lab l ON l.lab_id = p.lab_id
+    WHERE o.opening_id = $1
+    ${lock ? 'FOR UPDATE OF o, p' : ''}`, [openingId]);
+  const opening = requireRow(result.rows, 'Opening');
+  if (!opening.available) throw new InputError('This opening is no longer accepting applications.', 409);
+  return opening;
+}
+
 student.get('/openings/:oid', async (req, res) => {
-  const o = (await openingDetails()).get(Number(req.params.oid));
-  if (!o) return res.status(404).send('Opening not found');
+  const openingId = recordId(req.params.oid, 'Opening');
+  const o = await availableOpening(db, openingId);
   const pid = req.student.student_pid;
   const [p] = await query(`
     SELECT
       (SELECT string_agg(major, ', ') FROM researchdb.student_major WHERE student_pid = $1) AS majors,
       (SELECT string_agg(minor, ', ') FROM researchdb.student_minor WHERE student_pid = $1) AS minors,
       (SELECT string_agg(skill_name, ', ') FROM researchdb.student_skill WHERE student_pid = $1) AS skills,
-      (SELECT string_agg(course_code, ', ') FROM researchdb.courses_completed WHERE student_pid = $1) AS courses`, [pid]);
+      (SELECT string_agg(course_code, ', ') FROM researchdb.courses_completed WHERE student_pid = $1) AS courses,
+      EXISTS (SELECT 1 FROM researchdb.application WHERE student_pid = $1 AND opening_id = $2) AS already_applied`,
+    [pid, openingId]);
   res.render('student/apply', { tab: 'browse', o, s: req.student, p });
 });
 
-student.post('/openings/:oid', post(async (req, res) => {
-  await query(`INSERT INTO researchdb.application (statement_of_interest, student_pid, opening_id)
-    VALUES ($1, $2, $3)`, [req.body.statement_of_interest, req.student.student_pid, Number(req.params.oid)]);
-  res.redirect(`${res.locals.base}/applications`);
-}));
+student.post('/openings/:oid', async (req, res) => {
+  const openingId = recordId(req.params.oid, 'Opening');
+  await db.transaction(async tx => {
+    // Keep the opening and project stable through the insert. The unique key handles simultaneous submissions.
+    await availableOpening(tx, openingId, { lock: true });
+    res.locals.back = `${res.locals.base}/openings/${openingId}`;
+    const statement = requiredText(req.body?.statement_of_interest, 'a statement of interest');
+    const result = await tx.query(`
+      INSERT INTO researchdb.application (statement_of_interest, student_pid, opening_id)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (student_pid, opening_id) DO NOTHING
+      RETURNING application_id`, [statement, req.student.student_pid, openingId]);
+    if (!result.rows.length) throw new InputError('You already applied to this opening.', 409);
+  });
+  res.redirect(303, `${res.locals.base}/applications`);
+});
 
 // My Applications
 student.get('/applications', async (req, res) => {
@@ -152,37 +201,55 @@ student.get('/profile', async (req, res) => {
   });
 });
 
-student.post('/profile', post(async (req, res) => {
+student.post('/profile', post(() => '/profile', async (req, res, b) => {
   const pid = req.student.student_pid;
-  const b = req.body;
-  const list = v => (v || '').split(',').map(x => x.trim()).filter(Boolean);
-  await db.transaction(async tx => {
-    const q = (sql, params) => tx.query(sql, params);
-    await q(`UPDATE researchdb.student SET name = $2, academic_year = $3, weekly_available_hours = $4,
-      email = $5, previous_experience = $6 WHERE student_pid = $1`,
-      [pid, b.name, b.academic_year, b.weekly_available_hours, b.email, blank(b.previous_experience)]);
-    await q('DELETE FROM researchdb.student_major WHERE student_pid = $1', [pid]);
-    for (const m of list(b.majors)) await q('INSERT INTO researchdb.student_major VALUES ($1, $2)', [pid, m]);
-    await q('DELETE FROM researchdb.student_minor WHERE student_pid = $1', [pid]);
-    for (const m of list(b.minors)) await q('INSERT INTO researchdb.student_minor VALUES ($1, $2)', [pid, m]);
+  const name = requiredText(b.name, 'your name');
+  const academicYear = requiredText(b.academic_year, 'your academic year');
+  const hours = numberField(b.weekly_available_hours, 'weekly available hours', { min: 0, max: 168 });
+  const email = requiredText(b.email, 'your email address').toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new InputError('Enter a valid email address.');
+  const experience = optionalText(b.previous_experience, 'previous experience');
+  const list = (value, label) => [...new Set((optionalText(value, label) ?? '').split(',').map(x => x.trim()).filter(Boolean))];
+  const majors = list(b.majors, 'majors');
+  const minors = list(b.minors, 'minors');
+  const interests = formRows(b, ['area_name', 'interest_level'], 'research interest');
+  const skills = formRows(b, ['skill_name', 'years_of_experience', 'proficiency_level'], 'skill');
+  const courses = formRows(b, ['course_code', 'semester', 'grade'], 'completed course');
 
-    await q('DELETE FROM researchdb.student_interest WHERE student_pid = $1', [pid]);
-    const areas = arr(b.area_name), levels = arr(b.interest_level);
-    for (let i = 0; i < areas.length; i++) {
-      if (blank(areas[i])) await q('INSERT INTO researchdb.student_interest VALUES ($1, $2, $3)', [pid, areas[i], levels[i]]);
+  // Replace the profile and its related rows together so an invalid entry leaves the saved profile intact.
+  await db.transaction(async tx => {
+    await tx.query(`UPDATE researchdb.student SET name = $2, academic_year = $3, weekly_available_hours = $4,
+      email = $5, previous_experience = $6 WHERE student_pid = $1`,
+      [pid, name, academicYear, hours, email, experience]);
+    await tx.query('DELETE FROM researchdb.student_major WHERE student_pid = $1', [pid]);
+    for (const major of majors) await tx.query('INSERT INTO researchdb.student_major VALUES ($1, $2)', [pid, major]);
+    await tx.query('DELETE FROM researchdb.student_minor WHERE student_pid = $1', [pid]);
+    for (const minor of minors) await tx.query('INSERT INTO researchdb.student_minor VALUES ($1, $2)', [pid, minor]);
+
+    await tx.query('DELETE FROM researchdb.student_interest WHERE student_pid = $1', [pid]);
+    for (const [area, level] of interests) {
+      if (optionalText(area, 'research area')) {
+        const value = numberField(level, 'interest level', { min: 1, max: 5, integer: true });
+        await tx.query('INSERT INTO researchdb.student_interest VALUES ($1, $2, $3)', [pid, area, value]);
+      }
     }
-    await q('DELETE FROM researchdb.student_skill WHERE student_pid = $1', [pid]);
-    const skills = arr(b.skill_name), years = arr(b.years_of_experience), prof = arr(b.proficiency_level);
-    for (let i = 0; i < skills.length; i++) {
-      if (blank(skills[i])) await q('INSERT INTO researchdb.student_skill VALUES ($1, $2, $3, $4)', [pid, skills[i], years[i], prof[i]]);
+    await tx.query('DELETE FROM researchdb.student_skill WHERE student_pid = $1', [pid]);
+    for (const [skill, years, proficiency] of skills) {
+      if (optionalText(skill, 'skill')) {
+        const experienceYears = numberField(years, 'years of experience', { min: 0, max: 999.99 });
+        const level = numberField(proficiency, 'skill proficiency', { min: 1, max: 5, integer: true });
+        await tx.query('INSERT INTO researchdb.student_skill VALUES ($1, $2, $3, $4)', [pid, skill, experienceYears, level]);
+      }
     }
-    await q('DELETE FROM researchdb.courses_completed WHERE student_pid = $1', [pid]);
-    const codes = arr(b.course_code), sems = arr(b.semester), grades = arr(b.grade);
-    for (let i = 0; i < codes.length; i++) {
-      if (blank(codes[i])) await q('INSERT INTO researchdb.courses_completed VALUES ($1, $2, $3, $4)', [pid, codes[i], sems[i], grades[i]]);
+    await tx.query('DELETE FROM researchdb.courses_completed WHERE student_pid = $1', [pid]);
+    for (const [course, semester, grade] of courses) {
+      if (optionalText(course, 'course')) {
+        await tx.query('INSERT INTO researchdb.courses_completed VALUES ($1, $2, $3, $4)',
+          [pid, course, optionalText(semester, 'semester') ?? '', optionalText(grade, 'grade') ?? '']);
+      }
     }
   });
-  res.redirect(`${res.locals.base}/profile`);
+  res.redirect(303, `${res.locals.base}/profile`);
 }));
 
 // =====================================================================
@@ -191,18 +258,13 @@ student.post('/profile', post(async (req, res) => {
 const prof = express.Router({ mergeParams: true });
 app.use('/prof/:id', async (req, res, next) => {
   const [p] = await query('SELECT * FROM researchdb.professor WHERE professor_id = $1', [req.params.id]);
-  if (!p) return res.status(404).send('Professor not found');
+  if (!p) throw new InputError('Professor not found.', 404);
   res.locals.role = 'prof';
   res.locals.base = `/prof/${encodeURIComponent(p.professor_id)}`;
   res.locals.error = req.query.error;
   req.prof = p;
   next();
 }, prof);
-
-const myOpeningIds = async id => (await query(`
-  SELECT o.opening_id FROM researchdb.research_opening o
-  JOIN researchdb.project_lead pl ON pl.project_id = o.project_id
-  WHERE pl.professor_id = $1`, [id])).map(r => Number(r.opening_id));
 
 // Dashboard
 prof.get('/', async (req, res) => {
@@ -211,36 +273,47 @@ prof.get('/', async (req, res) => {
     SELECT
       (SELECT count(*) FROM researchdb.research_project p JOIN researchdb.project_lead pl ON pl.project_id = p.project_id
         WHERE pl.professor_id = $1 AND p.project_status = 'active')::int AS active_projects,
-      (SELECT count(*) FROM researchdb.research_opening o JOIN researchdb.project_lead pl ON pl.project_id = o.project_id
-        WHERE pl.professor_id = $1 AND o.opening_status = 'open')::int AS open_openings,
+      (SELECT count(*) FROM researchdb.research_opening o
+        JOIN researchdb.research_project p ON p.project_id = o.project_id
+        JOIN researchdb.project_lead pl ON pl.project_id = p.project_id
+        WHERE pl.professor_id = $1 AND ${openingAvailable})::int AS open_openings,
       (SELECT count(*) FROM researchdb.application a JOIN researchdb.research_opening o ON o.opening_id = a.opening_id
         JOIN researchdb.project_lead pl ON pl.project_id = o.project_id WHERE pl.professor_id = $1)::int AS applications,
       (SELECT count(*) FROM researchdb.application a JOIN researchdb.research_opening o ON o.opening_id = a.opening_id
         JOIN researchdb.project_lead pl ON pl.project_id = o.project_id
         WHERE pl.professor_id = $1 AND a.status = 'submitted')::int AS not_reviewed`, [id]);
   const openings = await query(`
-    SELECT o.opening_id, o.opening_title, o.opening_status, o.no_of_positions, o.application_deadline,
+    SELECT o.opening_id, o.opening_title, o.no_of_positions, o.application_deadline,
+      CASE WHEN o.opening_status <> 'open' THEN initcap(o.opening_status)
+           WHEN p.project_status <> 'active' THEN 'Inactive project'
+           WHEN o.application_deadline < CURRENT_DATE THEN 'Expired'
+           ELSE 'Open' END AS availability_label,
       p.project_id, p.project_title,
       (SELECT count(*) FROM researchdb.application a WHERE a.opening_id = o.opening_id)::int AS apps
     FROM researchdb.research_opening o
     JOIN researchdb.research_project p ON p.project_id = o.project_id
     JOIN researchdb.project_lead pl ON pl.project_id = p.project_id
     WHERE pl.professor_id = $1 ORDER BY o.opening_id`, [id]);
-  const mine = await myOpeningIds(id);
-  const suggested = [];
-  for (const m of (await demoMatches())
-    .filter(m => mine.includes(m.opening_id) && m.eligible)
-    .sort((a, b) => (b.match_percent ?? -1) - (a.match_percent ?? -1))) {
-    if (!suggested.includes(m.name)) suggested.push(m.name);
+  const suggested = new Map();
+  for (const match of await professorMatches(id)) {
+    if (match.eligible) suggested.set(match.student_pid, match.name);
   }
-  res.render('prof/dashboard', { tab: 'dashboard', stats, openings, suggested });
+  res.render('prof/dashboard', { tab: 'dashboard', stats, openings, suggested: [...suggested.values()] });
 });
 
 // My Labs
-prof.get('/labs', async (req, res) => {
-  const labs = await query(`SELECT l.* FROM researchdb.research_lab l
+const managedLabs = professorId => query(`SELECT l.* FROM researchdb.research_lab l
     JOIN researchdb.lab_manager lm ON lm.lab_id = l.lab_id
-    WHERE lm.professor_id = $1 ORDER BY l.lab_id`, [req.prof.professor_id]);
+    WHERE lm.professor_id = $1 ORDER BY l.lab_id`, [professorId]);
+
+function labFields(body) {
+  return [requiredText(body.name, 'a lab name'), requiredText(body.department_name, 'a department'),
+    requiredText(body.location, 'a location'), optionalText(body.website, 'website'),
+    optionalText(body.description, 'description')];
+}
+
+prof.get('/labs', async (req, res) => {
+  const labs = await managedLabs(req.prof.professor_id);
   for (const lab of labs) {
     lab.professors = await query(`SELECT p.name FROM researchdb.lab_manager lm
       JOIN researchdb.professor p ON p.professor_id = lm.professor_id WHERE lm.lab_id = $1 ORDER BY p.name`, [lab.lab_id]);
@@ -249,30 +322,60 @@ prof.get('/labs', async (req, res) => {
   res.render('prof/labs', { tab: 'labs', labs });
 });
 
-prof.post('/labs/:lab', post(async (req, res) => {
-  const b = req.body;
-  await query(`UPDATE researchdb.research_lab SET name = $2, department_name = $3, location = $4,
-    website = $5, description = $6 WHERE lab_id = $1`,
-    [Number(req.params.lab), b.name, b.department_name, b.location, blank(b.website), blank(b.description)]);
-  res.redirect(`${res.locals.base}/labs`);
+prof.get('/labs/new', (req, res) => {
+  res.render('prof/create', {
+    tab: 'labs', recordType: 'Lab', action: '/labs', fields: 'lab-fields',
+    values: { lab: { department_name: req.prof.department_name } },
+  });
+});
+
+prof.post('/labs', post(() => '/labs/new', async (req, res, b) => {
+  // Create the management record with the lab so it immediately appears in My Labs.
+  const [{ lab_id }] = await query(`
+    WITH created AS (
+      INSERT INTO researchdb.research_lab (name, department_name, location, website, description)
+      VALUES ($1, $2, $3, $4, $5) RETURNING lab_id
+    )
+    INSERT INTO researchdb.lab_manager (professor_id, lab_id)
+    SELECT $6, lab_id FROM created RETURNING lab_id`, [...labFields(b), req.prof.professor_id]);
+  res.redirect(303, `${res.locals.base}/labs#lab-${lab_id}`);
+}));
+
+prof.post('/labs/:lab', post(() => '/labs', async (req, res, b) => {
+  const labId = recordId(req.params.lab, 'Lab');
+  requireRow(await query(`UPDATE researchdb.research_lab l SET name = $2, department_name = $3, location = $4,
+    website = $5, description = $6 WHERE l.lab_id = $1
+    AND EXISTS (SELECT 1 FROM researchdb.lab_manager WHERE lab_id = l.lab_id AND professor_id = $7)
+    RETURNING l.lab_id`,
+    [labId, ...labFields(b), req.prof.professor_id]), 'Lab');
+  res.redirect(303, `${res.locals.base}/labs`);
 }));
 
 // Projects & Openings
+const ledProjects = professorId => query(`SELECT p.* FROM researchdb.research_project p
+  JOIN researchdb.project_lead pl ON pl.project_id = p.project_id
+  WHERE pl.professor_id = $1 ORDER BY p.project_id`, [professorId]);
+
 prof.get('/projects', async (req, res) => {
-  const id = req.prof.professor_id;
-  const projects = await query(`SELECT p.* FROM researchdb.research_project p
-    JOIN researchdb.project_lead pl ON pl.project_id = p.project_id
-    WHERE pl.professor_id = $1 ORDER BY p.project_id`, [id]);
+  const projects = await ledProjects(req.prof.professor_id);
   for (const p of projects) {
     p.openings = await query('SELECT opening_id, opening_title FROM researchdb.research_opening WHERE project_id = $1 ORDER BY opening_id', [p.project_id]);
   }
-  const project = projects.find(p => String(p.project_id) === req.query.project) || projects[0];
+  // Opening links can select their project without depending on the order of the sidebar.
+  const projectId = req.query.project === undefined ? null : recordId(req.query.project, 'Project');
+  const openingId = req.query.opening === undefined ? null : recordId(req.query.opening, 'Opening');
+  const project = projectId ? projects.find(p => String(p.project_id) === projectId)
+    : openingId ? projects.find(p => p.openings.some(o => String(o.opening_id) === openingId))
+    : projects[0];
+  if (!project && (projectId || openingId)) throw new InputError(openingId ? 'Opening not found.' : 'Project not found.', 404);
   let leads = '', opening, skills = [], courses = [];
   if (project) {
     leads = (await query(`SELECT string_agg(pr.name, ', ') AS leads FROM researchdb.project_lead pl
       JOIN researchdb.professor pr ON pr.professor_id = pl.professor_id WHERE pl.project_id = $1`, [project.project_id]))[0].leads;
-    const oid = project.openings.find(o => String(o.opening_id) === req.query.opening)?.opening_id ?? project.openings[0]?.opening_id;
-    if (oid !== undefined) {
+    const selected = openingId ? project.openings.find(o => String(o.opening_id) === openingId) : project.openings[0];
+    if (openingId && !selected) throw new InputError('Opening not found.', 404);
+    if (selected) {
+      const oid = selected.opening_id;
       [opening] = await query('SELECT * FROM researchdb.research_opening WHERE opening_id = $1', [oid]);
       skills = await query('SELECT * FROM researchdb.required_skill WHERE opening_id = $1', [oid]);
       courses = await query('SELECT * FROM researchdb.required_course WHERE opening_id = $1', [oid]);
@@ -286,91 +389,185 @@ prof.get('/projects', async (req, res) => {
   });
 });
 
-prof.post('/projects/:pid', post(async (req, res) => {
-  const b = req.body;
-  await query(`UPDATE researchdb.research_project SET project_title = $2, lab_id = $3, start_date = $4,
-    end_date = $5, project_status = $6, description = $7 WHERE project_id = $1`,
-    [Number(req.params.pid), b.project_title, b.lab_id, b.start_date, blank(b.end_date), b.project_status, blank(b.description)]);
-  res.redirect(`${res.locals.base}/projects?project=${req.params.pid}`);
-}));
+function projectFields(b) {
+  const start = dateField(b.start_date, 'start date');
+  const end = dateField(b.end_date, 'end date', { optional: true });
+  if (end !== null && end <= start) throw new InputError('The end date must be after the start date.');
+  return [requiredText(b.project_title, 'a project title'), recordId(b.lab_id, 'lab', 400), start,
+    end, choice(b.project_status, projectStatuses, 'project status'), optionalText(b.description, 'description')];
+}
 
-prof.post('/openings/:oid', post(async (req, res) => {
-  const b = req.body;
-  await query(`UPDATE researchdb.research_opening SET project_id = $2, opening_status = $3, opening_title = $4,
-    description = $5, no_of_positions = $6, hours_per_week = $7, work_mode = $8, application_deadline = $9
-    WHERE opening_id = $1`,
-    [Number(req.params.oid), b.project_id, b.opening_status, b.opening_title, b.description,
-      b.no_of_positions, b.hours_per_week, b.work_mode, b.application_deadline]);
-  res.redirect(`${res.locals.base}/projects?project=${b.project_id}&opening=${req.params.oid}`);
-}));
-
-prof.post('/openings/:oid/skills', post(async (req, res) => {
-  const oid = Number(req.params.oid);
-  const names = arr(req.body.skill_name), types = arr(req.body.requirement_type), mins = arr(req.body.min_proficiency);
-  await db.transaction(async tx => {
-    await tx.query('DELETE FROM researchdb.required_skill WHERE opening_id = $1', [oid]);
-    for (let i = 0; i < names.length; i++) {
-      if (blank(names[i])) await tx.query('INSERT INTO researchdb.required_skill VALUES ($1, $2, $3, $4)', [oid, names[i], types[i], mins[i]]);
-    }
+prof.get('/projects/new', async (req, res) => {
+  const labs = await managedLabs(req.prof.professor_id);
+  const researchAreas = await query('SELECT area_name FROM researchdb.research_area ORDER BY area_name');
+  res.render('prof/create', {
+    tab: 'projects', recordType: 'Project', action: '/projects', fields: 'project-fields',
+    values: { project: { project_status: 'planned' }, labs, leads: undefined, researchAreas },
+    prerequisite: labs.length ? null : { message: 'Create a lab before adding a project.', path: '/labs/new', label: 'New Lab' },
   });
-  res.redirect(req.get('Referer') || `${res.locals.base}/projects`);
-}));
-
-prof.post('/openings/:oid/courses', post(async (req, res) => {
-  const oid = Number(req.params.oid);
-  const codes = arr(req.body.course_code), types = arr(req.body.requirement_type);
-  await db.transaction(async tx => {
-    await tx.query('DELETE FROM researchdb.required_course WHERE opening_id = $1', [oid]);
-    for (let i = 0; i < codes.length; i++) {
-      if (blank(codes[i])) await tx.query('INSERT INTO researchdb.required_course VALUES ($1, $2, $3)', [oid, codes[i], types[i]]);
-    }
-  });
-  res.redirect(req.get('Referer') || `${res.locals.base}/projects`);
-}));
-
-// Applications (from the Projects & Openings tab)
-prof.get('/applications', async (req, res) => {
-  const reviewed = await demoApplicantReview(req.prof.professor_id);
-  const extra = new Map((await query(`
-    SELECT a.application_id, a.student_pid, a.opening_id, s.academic_year,
-      (SELECT string_agg(major, ', ') FROM researchdb.student_major m WHERE m.student_pid = a.student_pid) AS majors
-    FROM researchdb.application a JOIN researchdb.student s ON s.student_pid = a.student_pid`))
-    .map(r => [Number(r.application_id), r]));
-  const missing = new Map();
-  for (const r of await query(`
-    SELECT a.application_id, rs.skill_name AS item FROM researchdb.application a
-    JOIN researchdb.required_skill rs ON rs.opening_id = a.opening_id
-    WHERE NOT EXISTS (SELECT 1 FROM researchdb.student_skill ss WHERE ss.student_pid = a.student_pid
-      AND ss.skill_name = rs.skill_name AND ss.proficiency_level >= rs.min_proficiency)
-    UNION ALL
-    SELECT a.application_id, rc.course_code FROM researchdb.application a
-    JOIN researchdb.required_course rc ON rc.opening_id = a.opening_id
-    WHERE NOT EXISTS (SELECT 1 FROM researchdb.courses_completed cc WHERE cc.student_pid = a.student_pid
-      AND cc.course_code = rc.course_code)`)) {
-    const k = Number(r.application_id);
-    missing.set(k, [...(missing.get(k) || []), r.item]);
-  }
-  const matches = await demoMatches();
-  const rows = reviewed
-    .map(r => {
-      const e = extra.get(Number(r.application_id));
-      const m = matches.find(x => x.student_pid === e.student_pid && x.opening_id === Number(e.opening_id));
-      return { ...r, ...e, match_percent: m ? m.match_percent : null, missing: (missing.get(Number(r.application_id)) || []).join(', ') };
-    })
-    .filter(r => !req.query.opening || String(r.opening_id) === req.query.opening);
-  res.render('prof/applications', { tab: 'projects', rows, statuses: APPLICATION_STATUSES });
 });
 
-prof.post('/applications/:aid', post(async (req, res) => {
-  await query('UPDATE researchdb.application SET status = $2 WHERE application_id = $1', [Number(req.params.aid), req.body.status]);
-  res.redirect(req.get('Referer') || `${res.locals.base}/applications`);
+prof.post('/projects', post(() => '/projects/new', async (req, res, b) => {
+  const values = projectFields(b);
+  const professorId = req.prof.professor_id;
+  const researchAreas = [...new Set([].concat(b.area_name ?? []).map(area => requiredText(area, 'a research area')))];
+  const projectId = await db.transaction(async tx => {
+    // Save the project, its lead, and any area links together.
+    const { rows: [project] } = await tx.query(`
+      INSERT INTO researchdb.research_project (project_title, lab_id, start_date, end_date, project_status, description)
+      SELECT $1, lab_id, $3, $4, $5, $6 FROM researchdb.lab_manager
+      WHERE lab_id = $2 AND professor_id = $7 RETURNING project_id`, [...values, professorId]);
+    if (!project) throw new InputError('Select a lab you manage.');
+    await tx.query('INSERT INTO researchdb.project_lead (professor_id, project_id) VALUES ($1, $2)',
+      [professorId, project.project_id]);
+    for (const area of researchAreas) {
+      await tx.query('INSERT INTO researchdb.project_research_area (project_id, area_name) VALUES ($1, $2)',
+        [project.project_id, area]);
+    }
+    return project.project_id;
+  });
+  res.redirect(303, `${res.locals.base}/projects?project=${projectId}`);
+}));
+
+prof.post('/projects/:pid', post(req => `/projects?project=${encodeURIComponent(req.params.pid)}`, async (req, res, b) => {
+  const projectId = recordId(req.params.pid, 'Project');
+  requireRow(await query(`
+    UPDATE researchdb.research_project p SET project_title = $2, lab_id = $3, start_date = $4,
+      end_date = $5, project_status = $6, description = $7 WHERE p.project_id = $1
+    AND EXISTS (SELECT 1 FROM researchdb.project_lead WHERE project_id = p.project_id AND professor_id = $8)
+    RETURNING p.project_id`,
+    [projectId, ...projectFields(b), req.prof.professor_id]), 'Project');
+  res.redirect(303, `${res.locals.base}/projects?project=${projectId}`);
+}));
+
+const openingEditor = req => `/projects?opening=${encodeURIComponent(req.params.oid)}`;
+
+function openingFields(b) {
+  return [choice(b.opening_status, openingStatuses, 'opening status'), requiredText(b.opening_title, 'an opening title'),
+    requiredText(b.description, 'a description'),
+    numberField(b.no_of_positions, 'number of positions', { min: 1, max: 2147483647, integer: true }),
+    numberField(b.hours_per_week, 'hours per week', { min: 0.01, max: 168 }),
+    choice(b.work_mode, workModes, 'work mode'), dateField(b.application_deadline, 'application deadline')];
+}
+
+prof.get('/openings/new', async (req, res) => {
+  const projects = await ledProjects(req.prof.professor_id);
+  const projectId = req.query.project === undefined ? null : recordId(req.query.project, 'Project');
+  const selected = projectId ? projects.find(p => String(p.project_id) === projectId) : projects[0];
+  if (projectId && !selected) throw new InputError('Project not found.', 404);
+  res.render('prof/create', {
+    tab: 'projects', recordType: 'Opening', action: '/openings', fields: 'opening-fields',
+    values: { opening: { project_id: selected?.project_id, opening_status: 'draft', no_of_positions: 1 }, projects },
+    prerequisite: projects.length ? null : { message: 'Create a project before adding an opening.', path: '/projects/new', label: 'New Project' },
+  });
+});
+
+prof.post('/openings', post(() => '/openings/new', async (req, res, b) => {
+  const projectId = recordId(b.project_id, 'project', 400);
+  const [opening] = await query(`
+    INSERT INTO researchdb.research_opening (project_id, opening_status, opening_title, description,
+      no_of_positions, hours_per_week, work_mode, application_deadline)
+    SELECT project_id, $2, $3, $4, $5, $6, $7, $8 FROM researchdb.project_lead
+    WHERE project_id = $1 AND professor_id = $9 RETURNING opening_id`,
+    [projectId, ...openingFields(b), req.prof.professor_id]);
+  if (!opening) throw new InputError('Select one of your projects.');
+  res.redirect(303, `${res.locals.base}/projects?project=${projectId}&opening=${opening.opening_id}`);
+}));
+
+prof.post('/openings/:oid', post(openingEditor, async (req, res, b) => {
+  const openingId = recordId(req.params.oid, 'Opening');
+  const projectId = recordId(b.project_id, 'project', 400);
+  const professorId = req.prof.professor_id;
+  const [project] = await query('SELECT 1 FROM researchdb.project_lead WHERE project_id = $1 AND professor_id = $2',
+    [projectId, professorId]);
+  if (!project) throw new InputError('Select one of your projects.');
+  requireRow(await query(`
+    UPDATE researchdb.research_opening o SET project_id = $2, opening_status = $3, opening_title = $4,
+      description = $5, no_of_positions = $6, hours_per_week = $7, work_mode = $8, application_deadline = $9
+    WHERE o.opening_id = $1
+    AND EXISTS (SELECT 1 FROM researchdb.project_lead WHERE project_id = o.project_id AND professor_id = $10)
+    RETURNING o.opening_id`,
+    [openingId, projectId, ...openingFields(b), professorId]), 'Opening');
+  res.redirect(303, `${res.locals.base}/projects?project=${projectId}&opening=${openingId}`);
+}));
+
+async function professorOpening(database, openingId, professorId, { lock = false } = {}) {
+  const result = await database.query(`
+    SELECT o.opening_title FROM researchdb.research_opening o
+    JOIN researchdb.project_lead l ON l.project_id = o.project_id
+    WHERE o.opening_id = $1 AND l.professor_id = $2
+    ${lock ? 'FOR UPDATE OF o' : ''}`, [openingId, professorId]);
+  return requireRow(result.rows, 'Opening');
+}
+
+prof.post('/openings/:oid/skills', post(openingEditor, async (req, res, b) => {
+  const openingId = recordId(req.params.oid, 'Opening');
+  const skills = formRows(b, ['skill_name', 'requirement_type', 'min_proficiency'], 'skill requirement');
+  if (!skills.length) throw new InputError('Submit the skill requirements form.');
+  await db.transaction(async tx => {
+    await professorOpening(tx, openingId, req.prof.professor_id, { lock: true });
+    await tx.query('DELETE FROM researchdb.required_skill WHERE opening_id = $1', [openingId]);
+    for (const [skill, type, proficiency] of skills) {
+      if (optionalText(skill, 'skill')) {
+        await tx.query('INSERT INTO researchdb.required_skill VALUES ($1, $2, $3, $4)',
+          [openingId, skill, choice(type, requirementTypes, 'requirement type'),
+            numberField(proficiency, 'minimum proficiency', { min: 1, max: 5, integer: true })]);
+      }
+    }
+  });
+  res.redirect(303, res.locals.base + openingEditor(req));
+}));
+
+prof.post('/openings/:oid/courses', post(openingEditor, async (req, res, b) => {
+  const openingId = recordId(req.params.oid, 'Opening');
+  const courses = formRows(b, ['course_code', 'requirement_type'], 'course requirement');
+  if (!courses.length) throw new InputError('Submit the course requirements form.');
+  await db.transaction(async tx => {
+    await professorOpening(tx, openingId, req.prof.professor_id, { lock: true });
+    await tx.query('DELETE FROM researchdb.required_course WHERE opening_id = $1', [openingId]);
+    for (const [course, type] of courses) {
+      if (optionalText(course, 'course')) {
+        await tx.query('INSERT INTO researchdb.required_course VALUES ($1, $2, $3)',
+          [openingId, course, choice(type, requirementTypes, 'requirement type')]);
+      }
+    }
+  });
+  res.redirect(303, res.locals.base + openingEditor(req));
+}));
+
+// Application review is scoped to openings on the selected professor's projects.
+prof.get('/applications', async (req, res) => {
+  const openingId = req.query.opening === undefined ? null : recordId(req.query.opening, 'Opening');
+  const opening = openingId ? await professorOpening(db, openingId, req.prof.professor_id) : null;
+  const rows = await applicantReview(req.prof.professor_id, openingId);
+  res.render('prof/applications', { tab: 'projects', rows, opening, openingId });
+});
+
+const reviewPage = req => typeof req.query.opening === 'string'
+  ? `/applications?opening=${encodeURIComponent(req.query.opening)}` : '/applications';
+
+prof.post('/applications/:aid', post(reviewPage, async (req, res, b) => {
+  const applicationId = recordId(req.params.aid, 'Application');
+  if (req.query.opening !== undefined) {
+    await professorOpening(db, recordId(req.query.opening, 'Opening'), req.prof.professor_id);
+  }
+  requireRow(await query(`
+    UPDATE researchdb.application a SET status = $2
+    FROM researchdb.research_opening o
+    JOIN researchdb.project_lead l ON l.project_id = o.project_id
+    WHERE a.application_id = $1 AND o.opening_id = a.opening_id AND l.professor_id = $3
+    RETURNING a.application_id`,
+    [applicationId, choice(b.status, Object.keys(statusLabels), 'application status'), req.prof.professor_id]),
+    'Application');
+  res.redirect(303, res.locals.base + reviewPage(req));
 }));
 
 // Find Students
 prof.get('/students', async (req, res) => {
   const f = {
-    skill: blank(req.query.skill), course: blank(req.query.course), area: blank(req.query.area),
-    major: blank(req.query.major), year: blank(req.query.year), hours: blank(req.query.hours),
+    skill: optionalText(req.query.skill, 'skill'), course: optionalText(req.query.course, 'course'),
+    area: optionalText(req.query.area, 'research area'), major: optionalText(req.query.major, 'major'),
+    year: optionalText(req.query.year, 'academic year'), hours: hoursFilter(req.query.hours, 'minimum weekly hours'),
   };
   const students = await query(`
     SELECT s.student_pid, s.name, s.academic_year, s.weekly_available_hours,
@@ -384,12 +581,12 @@ prof.get('/students', async (req, res) => {
       AND ($5::text IS NULL OR s.academic_year = $5)
       AND ($6::numeric IS NULL OR s.weekly_available_hours >= $6)
     ORDER BY s.name`, [f.skill, f.course, f.area, f.major, f.year, f.hours]);
-  const mine = await myOpeningIds(req.prof.professor_id);
-  const matches = (await demoMatches()).filter(m => mine.includes(m.opening_id) && m.match_percent !== null);
-  for (const s of students) {
-    const scores = matches.filter(m => m.student_pid === s.student_pid).map(m => m.match_percent);
-    s.match_percent = scores.length ? Math.max(...scores) : null;
+  const bestScores = new Map();
+  for (const { student_pid, match_percent } of await professorMatches(req.prof.professor_id)) {
+    // The query returns the highest scores first.
+    if (match_percent !== null && !bestScores.has(student_pid)) bestScores.set(student_pid, match_percent);
   }
+  for (const student of students) student.match_percent = bestScores.get(student.student_pid) ?? null;
   res.render('prof/students', {
     tab: 'students', f, students,
     allSkills: await query('SELECT name FROM researchdb.skill ORDER BY name'),
@@ -400,4 +597,26 @@ prof.get('/students', async (req, res) => {
   });
 });
 
-app.listen(Number(process.env.PORT) || 3000);
+app.use((req, res) => {
+  res.status(404).render('error', { tab: '', message: 'Page not found.' });
+});
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const safe = publicError(error);
+  const requestErrors = {
+    400: 'The request could not be read. Check the form and try again.',
+    413: 'The form is too large to submit.',
+    415: 'The form uses an unsupported format.',
+  };
+  const status = safe?.status ?? (requestErrors[error.status] ? error.status : 500);
+  if (status === 500) console.error(error);
+  res.status(status).render('error', {
+    tab: '', message: safe?.message ?? requestErrors[status] ?? 'Something went wrong. Please try again.',
+  });
+});
+
+// Importing the app for tests does not open a listening socket.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  app.listen(Number(process.env.PORT) || 3000);
+}

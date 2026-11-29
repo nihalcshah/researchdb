@@ -3,21 +3,22 @@
   <div class="box">
     <h2>Search By</h2>
     <label>Skills <select name="skill"><option value=""></option>
-      <% allSkills.forEach(a => { %><option <%= f.skill === a.name ? 'selected' : '' %>><%= a.name %></option><% }) %></select></label>
+      <% allSkills.forEach(a => { %><option value="<%= a.name %>" <%= f.skill === a.name ? 'selected' : '' %>><%= a.name %></option><% }) %></select></label>
     <label>Completed Courses <select name="course"><option value=""></option>
-      <% allCourses.forEach(a => { %><option <%= f.course === a.course_code ? 'selected' : '' %>><%= a.course_code %></option><% }) %></select></label>
+      <% allCourses.forEach(a => { %><option value="<%= a.course_code %>" <%= f.course === a.course_code ? 'selected' : '' %>><%= a.course_code %></option><% }) %></select></label>
     <label>Interested In <select name="area"><option value=""></option>
-      <% allAreas.forEach(a => { %><option <%= f.area === a.area_name ? 'selected' : '' %>><%= a.area_name %></option><% }) %></select></label>
+      <% allAreas.forEach(a => { %><option value="<%= a.area_name %>" <%= f.area === a.area_name ? 'selected' : '' %>><%= a.area_name %></option><% }) %></select></label>
     <label>Major <select name="major"><option value=""></option>
-      <% allMajors.forEach(a => { %><option <%= f.major === a.major ? 'selected' : '' %>><%= a.major %></option><% }) %></select></label>
+      <% allMajors.forEach(a => { %><option value="<%= a.major %>" <%= f.major === a.major ? 'selected' : '' %>><%= a.major %></option><% }) %></select></label>
     <label>Academic Year <select name="year"><option value=""></option>
-      <% allYears.forEach(a => { %><option <%= f.year === a.academic_year ? 'selected' : '' %>><%= a.academic_year %></option><% }) %></select></label>
-    <label>Weekly Hours <input type="number" name="hours" min="0" step="any" value="<%= f.hours || '' %>"></label>
+      <% allYears.forEach(a => { %><option value="<%= a.academic_year %>" <%= f.year === a.academic_year ? 'selected' : '' %>><%= a.academic_year %></option><% }) %></select></label>
+    <label>Weekly Hours <input type="number" name="hours" min="0" step="any" value="<%= f.hours ?? '' %>"></label>
     <button>Search</button>
   </div>
   <div class="box tall">
+    <% if (!students.length) { %><p>No students match these filters.</p><% } else { %>
     <table>
-      <tr><th>Student</th><th>Major - Year</th><th>Key Skills</th><th>Hrs/Wk</th><th>Match</th></tr>
+      <tr><th>Student</th><th>Major - Year</th><th>Key Skills</th><th>Hrs/Wk</th><th>Best qualification match</th></tr>
       <% students.forEach(s => { %>
       <tr>
         <td><%= s.name %></td>
@@ -28,6 +29,7 @@
       </tr>
       <% }) %>
     </table>
+    <% } %>
   </div>
 </form>
 </main>

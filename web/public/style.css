@@ -34,8 +34,6 @@ button, .button { display: inline-block; padding: 6px 16px; font: inherit; backg
 .tiles.four > div { border: 1px solid #888; border-radius: 4px; margin-bottom: 20px; }
 .tiles b { font-size: 22px; }
 .tiles span { font-size: 12px; }
-.steps { display: flex; justify-content: space-between; }
-.steps .on { font-weight: bold; text-decoration: underline; }
 .tight { margin: 2px 0; }
 .indent { padding-left: 16px; }
 a.current { font-weight: bold; }
@@ -43,3 +41,7 @@ form.inline { display: flex; gap: 6px; }
 form.inline select { width: auto; margin: 0; }
 .error { border: 2px solid #b00; color: #b00; padding: 8px 12px; }
 table.inner td:first-child { width: 45%; }
+.statement { min-width: 12em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.research-areas { margin: 0 0 10px; }
+.research-areas label { display: flex; align-items: center; gap: 6px; }
+.research-areas input { width: auto; margin: 0; }

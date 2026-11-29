@@ -1,0 +1,4 @@
+<div><strong>Qualification match</strong> <%= match.match_percent === null ? 'No criteria' : pct(match.match_percent) %></div>
+<div><strong>Eligibility</strong> <%= match.eligible ? 'Eligible' : 'Ineligible' %><%= match.hours_fit ? '' : ' (available hours below requirement)' %></div>
+<div><strong>Missing required</strong> <%= match.missing_required_items.join(', ') || 'None' %></div>
+<div><strong>Missing preferred</strong> <%= match.missing_preferred_items.join(', ') || 'None' %></div>
