@@ -1,6 +1,6 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
-import { db, query, professorMatches, applicantReview, studentMatches } from './db.js';
+import { db, query, professorMatches, applicantReview, studentApplications, studentMatches } from './db.js';
 import { InputError, optionalText, requiredText, numberField, choice, dateField, recordId, formRows } from './validation.js';
 
 export const app = express();
@@ -20,6 +20,10 @@ const statusLabels = {
   submitted: 'Submitted', under_review: 'Under Review', interview: 'Interview',
   accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn',
 };
+const activeApplicationStatuses = ['submitted', 'under_review', 'interview'];
+const browseSorts = { match: 'Qualification match', deadline: 'Application deadline' };
+const byDeadline = (a, b) => new Date(a.application_deadline) - new Date(b.application_deadline);
+const byMatch = (a, b) => (b.match_percent ?? -1) - (a.match_percent ?? -1) || byDeadline(a, b);
 const projectStatuses = ['planned', 'active', 'completed', 'cancelled'];
 const openingStatuses = ['draft', 'open', 'closed', 'filled'];
 const workModes = ['Remote', 'In-Person', 'Hybrid'];
@@ -92,13 +96,13 @@ app.use('/student/:pid', async (req, res, next) => {
 // Dashboard
 student.get('/', async (req, res) => {
   const pid = req.student.student_pid;
-  const matches = (await studentMatches(pid))
-    .sort((a, b) => (b.match_percent ?? -1) - (a.match_percent ?? -1));
+  const matches = (await studentMatches(pid)).sort(byMatch);
   const [counts] = await query(`
-    SELECT count(*) FILTER (WHERE status IN ('submitted','under_review','interview'))::int AS active,
+    SELECT count(*) FILTER (WHERE status = ANY($2::text[]))::int AS active,
+           count(*) FILTER (WHERE status <> ALL($2::text[]))::int AS completed,
            count(*) FILTER (WHERE status = 'interview')::int AS interview,
            count(*) FILTER (WHERE status = 'accepted')::int AS accepted
-    FROM researchdb.application WHERE student_pid = $1`, [pid]);
+    FROM researchdb.application WHERE student_pid = $1`, [pid, activeApplicationStatuses]);
   res.render('student/dashboard', { tab: 'dashboard', matches, counts });
 });
 
@@ -111,57 +115,58 @@ student.get('/openings', async (req, res) => {
     area: optionalText(req.query.area, 'research area'),
     max_hours: hoursFilter(req.query.max_hours, 'maximum weekly hours'),
     work_mode: optionalText(req.query.work_mode, 'work mode'),
+    sort: optionalText(req.query.sort, 'sort order') ?? 'match',
   };
   if (f.work_mode) choice(f.work_mode, workModes, 'work mode');
+  choice(f.sort, Object.keys(browseSorts), 'sort order');
+  const search = f.q?.toLowerCase();
   const results = (await studentMatches(pid))
     .filter(o =>
-      (!f.q || o.opening_title.toLowerCase().includes(f.q.toLowerCase())) &&
+      (!search || [o.opening_title, o.description, o.project_title, o.lab_name, ...o.leads, ...o.areas]
+        .some(value => value.toLowerCase().includes(search))) &&
       (!f.department || o.department_name === f.department) &&
       (!f.area || o.areas.includes(f.area)) &&
       (f.max_hours === null || Number(o.hours_per_week) <= f.max_hours) &&
-      (!f.work_mode || o.work_mode === f.work_mode));
+      (!f.work_mode || o.work_mode === f.work_mode))
+    .sort(f.sort === 'deadline' ? byDeadline : byMatch);
   const departments = await query('SELECT DISTINCT department_name FROM researchdb.research_lab ORDER BY 1');
   const areas = await query('SELECT area_name FROM researchdb.research_area ORDER BY 1');
-  res.render('student/browse', { tab: 'browse', f, results, departments, areas });
+  res.render('student/browse', { tab: 'browse', f, results, departments, areas, browseSorts });
 });
 
 // Apply
-async function availableOpening(database, openingId, { lock = false } = {}) {
-  const result = await database.query(`
-    SELECT o.*, l.name AS lab_name, ${openingAvailable} AS available,
-      (SELECT string_agg(pr.name, ', ' ORDER BY pr.name) FROM researchdb.project_lead pl
-        JOIN researchdb.professor pr ON pr.professor_id = pl.professor_id
-        WHERE pl.project_id = p.project_id) AS leads
-    FROM researchdb.research_opening o
-    JOIN researchdb.research_project p ON p.project_id = o.project_id
-    JOIN researchdb.research_lab l ON l.lab_id = p.lab_id
-    WHERE o.opening_id = $1
-    ${lock ? 'FOR UPDATE OF o, p' : ''}`, [openingId]);
-  const opening = requireRow(result.rows, 'Opening');
+function checkAvailability(opening) {
   if (!opening.available) throw new InputError('This opening is no longer accepting applications.', 409);
-  return opening;
 }
 
 student.get('/openings/:oid', async (req, res) => {
   const openingId = recordId(req.params.oid, 'Opening');
-  const o = await availableOpening(db, openingId);
   const pid = req.student.student_pid;
+  const o = requireRow(await studentMatches(pid, openingId), 'Opening');
+  checkAvailability(o);
   const [p] = await query(`
     SELECT
-      (SELECT string_agg(major, ', ') FROM researchdb.student_major WHERE student_pid = $1) AS majors,
-      (SELECT string_agg(minor, ', ') FROM researchdb.student_minor WHERE student_pid = $1) AS minors,
-      (SELECT string_agg(skill_name, ', ') FROM researchdb.student_skill WHERE student_pid = $1) AS skills,
-      (SELECT string_agg(course_code, ', ') FROM researchdb.courses_completed WHERE student_pid = $1) AS courses,
-      EXISTS (SELECT 1 FROM researchdb.application WHERE student_pid = $1 AND opening_id = $2) AS already_applied`,
-    [pid, openingId]);
+      (SELECT string_agg(major, ', ' ORDER BY major) FROM researchdb.student_major WHERE student_pid = $1) AS majors,
+      (SELECT string_agg(minor, ', ' ORDER BY minor) FROM researchdb.student_minor WHERE student_pid = $1) AS minors,
+      (SELECT string_agg(skill_name, ', ' ORDER BY skill_name) FROM researchdb.student_skill WHERE student_pid = $1) AS skills,
+      (SELECT string_agg(course_code, ', ' ORDER BY course_code) FROM researchdb.courses_completed WHERE student_pid = $1) AS courses`,
+    [pid]);
   res.render('student/apply', { tab: 'browse', o, s: req.student, p });
 });
 
+// A short-lived cookie carries submission feedback across the redirect without server-side session state.
+const submittedCookie = 'researchdb_submitted';
+const submittedCookieOptions = base => ({ path: `${base}/applications`, httpOnly: true, sameSite: 'lax' });
+
 student.post('/openings/:oid', async (req, res) => {
   const openingId = recordId(req.params.oid, 'Opening');
-  await db.transaction(async tx => {
+  const applicationId = await db.transaction(async tx => {
     // Keep the opening and project stable through the insert. The unique key handles simultaneous submissions.
-    await availableOpening(tx, openingId, { lock: true });
+    const { rows } = await tx.query(`
+      SELECT ${openingAvailable} AS available
+      FROM researchdb.research_opening o JOIN researchdb.research_project p ON p.project_id = o.project_id
+      WHERE o.opening_id = $1 FOR UPDATE OF o, p`, [openingId]);
+    checkAvailability(requireRow(rows, 'Opening'));
     res.locals.back = `${res.locals.base}/openings/${openingId}`;
     const statement = requiredText(req.body?.statement_of_interest, 'a statement of interest');
     const result = await tx.query(`
@@ -170,31 +175,50 @@ student.post('/openings/:oid', async (req, res) => {
       ON CONFLICT (student_pid, opening_id) DO NOTHING
       RETURNING application_id`, [statement, req.student.student_pid, openingId]);
     if (!result.rows.length) throw new InputError('You already applied to this opening.', 409);
+    return String(result.rows[0].application_id);
   });
+  res.cookie(submittedCookie, applicationId, { ...submittedCookieOptions(res.locals.base), maxAge: 60_000 });
   res.redirect(303, `${res.locals.base}/applications`);
 });
 
 // My Applications
 student.get('/applications', async (req, res) => {
-  const applications = await query(`
-    SELECT a.application_id, a.status, o.opening_title
-    FROM researchdb.application a
-    JOIN researchdb.research_opening o ON o.opening_id = a.opening_id
-    WHERE a.student_pid = $1 ORDER BY a.applied_at`, [req.student.student_pid]);
-  res.render('student/applications', { tab: 'applications', applications });
+  const status = optionalText(req.query.status, 'application status');
+  if (status) choice(status, Object.keys(statusLabels), 'application status');
+  const applications = await studentApplications(req.student.student_pid);
+  const cookiePrefix = `${submittedCookie}=`;
+  const submittedId = req.get('Cookie')?.split(/;\s*/).find(cookie => cookie.startsWith(cookiePrefix))
+    ?.slice(cookiePrefix.length);
+  const submitted = applications.find(a => String(a.application_id) === submittedId);
+  if (submittedId) res.clearCookie(submittedCookie, submittedCookieOptions(res.locals.base));
+  const groups = { Active: [], Completed: [] };
+  for (const application of applications) {
+    if (status && application.status !== status) continue;
+    const group = activeApplicationStatuses.includes(application.status) ? 'Active' : 'Completed';
+    groups[group].push(application);
+  }
+  res.render('student/applications', { tab: 'applications', groups, status, submitted, hasApplications: applications.length > 0 });
 });
 
 // My Profile
+function profileRows(body, fields, label) {
+  const rows = formRows(body, fields, label).filter(([key]) => optionalText(key, label) !== null);
+  if (new Set(rows.map(([key]) => key)).size !== rows.length) {
+    throw new InputError(`Remove duplicate entries from your ${label} list.`);
+  }
+  return rows;
+}
+
 student.get('/profile', async (req, res) => {
   const pid = req.student.student_pid;
   res.render('student/profile', {
     tab: 'profile',
     s: req.student,
-    majors: (await query('SELECT major FROM researchdb.student_major WHERE student_pid = $1', [pid])).map(r => r.major),
-    minors: (await query('SELECT minor FROM researchdb.student_minor WHERE student_pid = $1', [pid])).map(r => r.minor),
-    interests: await query('SELECT * FROM researchdb.student_interest WHERE student_pid = $1', [pid]),
-    skills: await query('SELECT * FROM researchdb.student_skill WHERE student_pid = $1', [pid]),
-    courses: await query('SELECT * FROM researchdb.courses_completed WHERE student_pid = $1', [pid]),
+    majors: (await query('SELECT major FROM researchdb.student_major WHERE student_pid = $1 ORDER BY major', [pid])).map(r => r.major),
+    minors: (await query('SELECT minor FROM researchdb.student_minor WHERE student_pid = $1 ORDER BY minor', [pid])).map(r => r.minor),
+    interests: await query('SELECT * FROM researchdb.student_interest WHERE student_pid = $1 ORDER BY area_name', [pid]),
+    skills: await query('SELECT * FROM researchdb.student_skill WHERE student_pid = $1 ORDER BY skill_name', [pid]),
+    courses: await query('SELECT * FROM researchdb.courses_completed WHERE student_pid = $1 ORDER BY course_code', [pid]),
     allSkills: await query('SELECT name FROM researchdb.skill ORDER BY name'),
     allCourses: await query('SELECT course_code FROM researchdb.course ORDER BY course_code'),
     allAreas: await query('SELECT area_name FROM researchdb.research_area ORDER BY area_name'),
@@ -212,9 +236,9 @@ student.post('/profile', post(() => '/profile', async (req, res, b) => {
   const list = (value, label) => [...new Set((optionalText(value, label) ?? '').split(',').map(x => x.trim()).filter(Boolean))];
   const majors = list(b.majors, 'majors');
   const minors = list(b.minors, 'minors');
-  const interests = formRows(b, ['area_name', 'interest_level'], 'research interest');
-  const skills = formRows(b, ['skill_name', 'years_of_experience', 'proficiency_level'], 'skill');
-  const courses = formRows(b, ['course_code', 'semester', 'grade'], 'completed course');
+  const interests = profileRows(b, ['area_name', 'interest_level'], 'research interest');
+  const skills = profileRows(b, ['skill_name', 'years_of_experience', 'proficiency_level'], 'skill');
+  const courses = profileRows(b, ['course_code', 'semester', 'grade'], 'completed course');
 
   // Replace the profile and its related rows together so an invalid entry leaves the saved profile intact.
   await db.transaction(async tx => {
@@ -228,25 +252,19 @@ student.post('/profile', post(() => '/profile', async (req, res, b) => {
 
     await tx.query('DELETE FROM researchdb.student_interest WHERE student_pid = $1', [pid]);
     for (const [area, level] of interests) {
-      if (optionalText(area, 'research area')) {
-        const value = numberField(level, 'interest level', { min: 1, max: 5, integer: true });
-        await tx.query('INSERT INTO researchdb.student_interest VALUES ($1, $2, $3)', [pid, area, value]);
-      }
+      const value = numberField(level, 'interest level', { min: 1, max: 5, integer: true });
+      await tx.query('INSERT INTO researchdb.student_interest VALUES ($1, $2, $3)', [pid, area, value]);
     }
     await tx.query('DELETE FROM researchdb.student_skill WHERE student_pid = $1', [pid]);
     for (const [skill, years, proficiency] of skills) {
-      if (optionalText(skill, 'skill')) {
-        const experienceYears = numberField(years, 'years of experience', { min: 0, max: 999.99 });
-        const level = numberField(proficiency, 'skill proficiency', { min: 1, max: 5, integer: true });
-        await tx.query('INSERT INTO researchdb.student_skill VALUES ($1, $2, $3, $4)', [pid, skill, experienceYears, level]);
-      }
+      const experienceYears = numberField(years, 'years of experience', { min: 0, max: 999.99 });
+      const level = numberField(proficiency, 'skill proficiency', { min: 1, max: 5, integer: true });
+      await tx.query('INSERT INTO researchdb.student_skill VALUES ($1, $2, $3, $4)', [pid, skill, experienceYears, level]);
     }
     await tx.query('DELETE FROM researchdb.courses_completed WHERE student_pid = $1', [pid]);
     for (const [course, semester, grade] of courses) {
-      if (optionalText(course, 'course')) {
-        await tx.query('INSERT INTO researchdb.courses_completed VALUES ($1, $2, $3, $4)',
-          [pid, course, optionalText(semester, 'semester') ?? '', optionalText(grade, 'grade') ?? '']);
-      }
+      await tx.query('INSERT INTO researchdb.courses_completed VALUES ($1, $2, $3, $4)',
+        [pid, course, optionalText(semester, 'semester') ?? '', optionalText(grade, 'grade') ?? '']);
     }
   });
   res.redirect(303, `${res.locals.base}/profile`);

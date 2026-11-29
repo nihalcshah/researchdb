@@ -1,6 +1,8 @@
 -- Run after schema.sql and seed.sql. Load matching.sql in the same SQL session.
 -- The fixed reference date keeps the fictional verification fixtures reproducible.
-SELECT * FROM pg_temp.qualification_matches(DATE '2026-11-02')
+SELECT student_pid,name,opening_id,opening_title,eligible,missing_required,hours_fit,total_criteria,
+       missing_required_items,missing_preferred_items,match_percent
+FROM pg_temp.qualification_matches(DATE '2026-11-02')
 ORDER BY opening_id,eligible DESC,match_percent DESC NULLS LAST,student_pid;
 
 -- Professor-side applicant review.

@@ -23,7 +23,8 @@ CREATE FUNCTION pg_temp.qualification_matches(
 ) RETURNS TABLE (
  student_pid text, name text, opening_id bigint, opening_title text,
  eligible boolean, missing_required bigint, hours_fit boolean, total_criteria bigint,
- missing_required_items text[], missing_preferred_items text[], match_percent numeric
+ missing_required_items text[], missing_preferred_items text[], match_percent numeric,
+ available boolean, qualifications jsonb
 ) LANGUAGE sql STABLE AS $$
 WITH criteria AS (
  SELECT opening_id, 'skill' kind, skill_name criterion, requirement_type,
@@ -37,16 +38,15 @@ WITH criteria AS (
    pg_temp.opening_accepts_applications(
      o.opening_status,p.project_status,o.application_deadline,reference_date
    ) AS available,
-   c.kind,c.criterion,c.requirement_type,
-   CASE WHEN c.kind='skill' THEN EXISTS (
-     SELECT 1 FROM researchdb.student_skill ss WHERE ss.student_pid=s.student_pid
-     AND ss.skill_name=c.criterion AND ss.proficiency_level>=c.min_proficiency)
-   WHEN c.kind='course' THEN EXISTS (
-     SELECT 1 FROM researchdb.courses_completed cc WHERE cc.student_pid=s.student_pid
-     AND cc.course_code=c.criterion) END AS met
+   c.kind,c.criterion,c.requirement_type,c.min_proficiency,
+   ss.proficiency_level,ss.years_of_experience,cc.semester,cc.grade,
+   CASE WHEN c.kind='skill' THEN COALESCE(ss.proficiency_level>=c.min_proficiency,false)
+        WHEN c.kind='course' THEN cc.course_code IS NOT NULL END AS met
  FROM researchdb.student s CROSS JOIN researchdb.research_opening o
  JOIN researchdb.research_project p ON p.project_id=o.project_id
  LEFT JOIN criteria c ON c.opening_id=o.opening_id
+ LEFT JOIN researchdb.student_skill ss ON c.kind='skill' AND ss.student_pid=s.student_pid AND ss.skill_name=c.criterion
+ LEFT JOIN researchdb.courses_completed cc ON c.kind='course' AND cc.student_pid=s.student_pid AND cc.course_code=c.criterion
 ), coverage AS (
  SELECT student_pid,name,opening_id,opening_title,hours_fit,available,
    count(criterion) AS total_criteria,
@@ -55,6 +55,11 @@ WITH criteria AS (
      FILTER (WHERE requirement_type='Required' AND NOT met) AS missing_required_items,
    ARRAY_AGG(criterion ORDER BY kind,criterion)
      FILTER (WHERE requirement_type='Preferred' AND NOT met) AS missing_preferred_items,
+   jsonb_agg(jsonb_build_object(
+     'kind',kind,'criterion',criterion,'type',requirement_type,'met',met,
+     'minimum',min_proficiency,'proficiency',proficiency_level,'experience',years_of_experience,
+     'semester',semester,'grade',grade
+   ) ORDER BY kind,criterion) FILTER (WHERE criterion IS NOT NULL) AS qualifications,
    sum(CASE WHEN met THEN CASE WHEN requirement_type='Required' THEN 2 ELSE 1 END ELSE 0 END) AS earned,
    sum(CASE WHEN criterion IS NULL THEN 0 WHEN requirement_type='Required' THEN 2 ELSE 1 END) AS possible
  FROM assessed
@@ -65,7 +70,8 @@ SELECT student_pid,name,opening_id,opening_title,
  missing_required,hours_fit,total_criteria,
  COALESCE(missing_required_items,ARRAY[]::text[]) AS missing_required_items,
  COALESCE(missing_preferred_items,ARRAY[]::text[]) AS missing_preferred_items,
- CASE WHEN possible=0 THEN NULL ELSE round(100.0*earned/possible,1) END match_percent
+ CASE WHEN possible=0 THEN NULL ELSE round(100.0*earned/possible,1) END match_percent,
+ available, COALESCE(qualifications,'[]'::jsonb) AS qualifications
 FROM coverage
 WHERE include_unavailable OR available;
 $$;
