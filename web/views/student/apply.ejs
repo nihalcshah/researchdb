@@ -1,23 +1,30 @@
 <%- include('../top') %>
-<% if (p.already_applied) { %>
-  <div class="box narrow">
+<div class="narrow">
+  <p><a href="<%= base %>/openings">Browse Openings</a></p>
+  <section class="box">
     <h2><%= o.opening_title %></h2>
-    <p>You already applied to this opening.</p>
-    <a href="<%= base %>/applications">My Applications</a>
-  </div>
-<% } else { %>
-  <form method="post" class="narrow">
-    <div class="box">
-      <h2>Apply: <%= o.opening_title %></h2>
-      <p><%= o.description %> - <%= o.lab_name %> - <%= o.leads %></p>
-      <p>From Profile:</p>
-      <p><%= s.name %>, <%= p.majors || '' %>, <%= p.minors || '' %>, <%= s.academic_year %>, <%= p.skills || '' %>, <%= p.courses || '' %>, <%= num(s.weekly_available_hours) %> hrs/wk</p>
-      <label>Statement of Interest
-        <textarea name="statement_of_interest" rows="5" required></textarea></label>
-    </div>
-    <div class="right"><button>Submit Application</button></div>
-  </form>
-<% } %>
+    <p class="statement"><%= o.description %></p>
+    <%- include('opening-info', { opening: o }) %>
+    <p><strong>Positions:</strong> <%= o.no_of_positions %> · <strong>Lab location:</strong> <%= o.lab_location %></p>
+    <%- include('qualifications', { match: o, expanded: true }) %>
+    <h3>From My Profile</h3>
+    <p><%= [s.name, s.academic_year, p.majors, p.minors].filter(Boolean).join(' · ') %> · <%= num(s.weekly_available_hours) %> available hrs/week</p>
+    <p><strong>Skills:</strong> <%= p.skills || 'None listed' %> · <strong>Completed courses:</strong> <%= p.courses || 'None listed' %></p>
+    <% if (s.previous_experience) { %><p><strong>Experience:</strong> <%= s.previous_experience %></p><% } %>
+    <p><a href="<%= base %>/profile">Edit My Profile</a></p>
+  </section>
+  <% if (o.already_applied) { %>
+    <p>You already applied to this opening. <a href="<%= base %>/applications">My Applications</a></p>
+  <% } else { %>
+    <form method="post">
+      <div class="box">
+        <label>Statement of Interest
+          <textarea name="statement_of_interest" rows="5" required></textarea></label>
+      </div>
+      <div class="right"><button>Submit Application</button></div>
+    </form>
+  <% } %>
+</div>
 </main>
 </body>
 </html>

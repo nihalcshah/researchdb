@@ -1,0 +1,15 @@
+<section data-profile-rows>
+  <h2><%= heading %></h2>
+  <table class="inner">
+    <thead>
+      <tr><th><%= label %></th><% fields.forEach(field => { %><th><%= field.label %></th><% }) %><th></th></tr>
+    </thead>
+    <tbody>
+      <% [...rows, {}].forEach(row => { %>
+        <%- include('profile-row', { row, key, label, options, fields }) %>
+      <% }) %>
+    </tbody>
+  </table>
+  <template><%- include('profile-row', { row: {}, key, label, options, fields }) %></template>
+  <button type="button" data-add-row hidden><%= addLabel %></button>
+</section>
