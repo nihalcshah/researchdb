@@ -1,9 +1,12 @@
 import { applicationApi } from './application-api.js';
-import { applicationSession } from './application-session.js';
+import { createApplicationSession } from './application-session.js';
 
 const workspace = document.querySelector('[data-supabase-url]');
 const status = document.querySelector('#workspace-status');
 const error = document.querySelector('#workspace-error');
+const signIn = document.querySelector('#sign-in');
+const signInButton = signIn.querySelector('button');
+const signOut = document.querySelector('#sign-out');
 const student = document.querySelector('#student-applications');
 const professor = document.querySelector('#professor-applications');
 const studentList = document.querySelector('#student-application-list');
@@ -146,5 +149,47 @@ form.addEventListener('submit', async event => {
   }
 });
 
-applicationSession.subscribe(() => { void loadWorkspace(); });
-void loadWorkspace();
+const { auth } = window.supabase.createClient(workspace.dataset.supabaseUrl, workspace.dataset.publishableKey);
+const applicationSession = createApplicationSession(auth);
+let signedInUser;
+
+signIn.addEventListener('submit', async event => {
+  event.preventDefault();
+  showError();
+  const fields = new FormData(signIn);
+  signInButton.disabled = true;
+  try {
+    const { error } = await auth.signInWithPassword({
+      email: fields.get('email').trim(),
+      password: fields.get('password'),
+    });
+    if (error) throw error;
+    signIn.reset();
+  } catch (problem) {
+    showError(problem.message);
+  } finally {
+    signInButton.disabled = false;
+  }
+});
+
+signOut.addEventListener('click', async () => {
+  showError();
+  signOut.disabled = true;
+  try {
+    const { error } = await auth.signOut({ scope: 'local' });
+    if (error) throw error;
+  } catch (problem) {
+    showError(problem.message);
+  } finally {
+    signOut.disabled = false;
+  }
+});
+
+applicationSession.subscribe(userId => {
+  if (userId === signedInUser) return;
+  signedInUser = userId;
+  signIn.hidden = userId !== null;
+  signOut.hidden = userId === null;
+  // Read the session after Supabase finishes delivering the auth event.
+  setTimeout(() => { void loadWorkspace(); }, 0);
+});

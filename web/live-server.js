@@ -21,6 +21,8 @@ export function createLiveApp({ supabaseUrl, publishableKey }) {
   app.set('view engine', 'ejs');
   app.set('views', fileURLToPath(new URL('./views', import.meta.url)));
   app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))));
+  const supabaseScript = fileURLToPath(new URL('./umd/supabase.js', import.meta.resolve('@supabase/supabase-js')));
+  app.get('/vendor/supabase.js', (_req, res) => res.sendFile(supabaseScript));
   app.get('/', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.render('live-applications', { supabaseUrl: url.origin, publishableKey });
