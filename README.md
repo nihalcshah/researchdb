@@ -1,6 +1,6 @@
 # ResearchDB
 
-CS 4604 ResearchDB project: connecting students with research opportunities through qualification matching. The local web app uses fictional demonstration data in an in-memory PostgreSQL database.
+CS 4604 ResearchDB project connecting students with research opportunities through qualification matching. The original web demo uses fictional data in memory. The live application workspace uses the Supabase Data API for opening discovery, submissions, and applicant review.
 
 The 20-table model follows the team's [October 14 conceptual, logical and UI design](https://docs.google.com/document/d/1ptS_BqpIkknxUFzZzJ0NLN1kRrV9Lx5jMS_y6OQlyro/edit).
 
@@ -27,13 +27,49 @@ The lockfile pins PGlite 0.2.15, an in-memory PostgreSQL/WASM runtime. Tests nev
 | `hosted_checks.sql` | Assertions designed for the existing fictional hosted demo dataset |
 | `*-verification.json`, `verification-results.json` | Recorded verification evidence, not deployment configuration |
 
-## Initial scripts, not a migration workflow
+## Local Supabase application workspace
 
-The schema and seed were already applied to the dedicated hosted demo database. **Do not rerun them there.** They deliberately fail on existing objects/duplicate records rather than overwrite data. For a separate fresh administrator-owned database, apply `schema.sql` and `seed.sql`, then run `matching.sql` and `demo.sql` in the same SQL session. The matching functions are temporary and disappear when the session ends.
+Start Supabase locally with Docker running, then run the authorization and persistence tests against the local database.
+
+```sh
+supabase start
+supabase test db --local
+```
+
+Use `supabase db reset --local` to rebuild that local database from the migrations and fictional seed. The `api` schema exposes just the application workspace. The default `npm --prefix web start` launches the original in-memory demo.
+
+### Run and test the live workspace
+
+Create a Git-ignored `web/.env`. For hosted testing, open the Supabase dashboard for the test project and click **Connect** to copy the **Project URL** and **Publishable key**. The key is also under **Settings → API Keys**. For local testing, use the API URL and publishable key shown by `supabase start`.
+
+```dotenv
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_replace_me
+PORT=3001
+```
+
+Use the publishable key because the browser sends it with requests. Keep database passwords, connection strings, and secret or `service_role` keys out of this setup.
+
+From the repository root, install the dependencies and start the workspace with the `.env` file loaded.
+
+```sh
+npm --prefix web ci --ignore-scripts
+node --env-file=web/.env web/live-server.js
+```
+
+Open [http://localhost:3001/](http://localhost:3001/) and sign in with a provisioned Supabase Auth test account. The browser SDK keeps the session across reloads, and **Sign out** ends the session in this browser. For hosted end-to-end testing, the project needs the application persistence migration, the Data API enabled with `api` in **Exposed schemas**, and an Auth account linked to a student or professor profile.
+
+For email invitations and password resets, add the live app URL (for example, `http://localhost:3001/`) to the Supabase Auth redirect allowlist. Send new invitations with that destination, or use the live app URL as the Site URL when it is the default for the project. A user who already accepted an invitation can use **Reset password** on the login form to set their first password.
+
+Provision demo users via Supabase Auth, then link their UUIDs in `researchdb.application_account` through trusted SQL. Each link assigns exactly one student or professor record. `project_lead` determines which applicants a professor can see. The playthrough uses two separate accounts, a student submitting a new statement and the assigned professor opening the read-only applicant list.
+
+## Hosted baseline and SQL demo
+
+The existing hosted demo already received the original schema and seed. Compare its schema with the checked-in baseline migration and separately reconcile migration history before applying the application migration or exposing `api`. For a separate administrator-owned SQL demo, apply `schema.sql` and `seed.sql`, then run `matching.sql` and `demo.sql` in the same SQL session. The matching functions are temporary and disappear when the session ends.
 
 `hosted_checks.sql` assumes the unchanged fictional seed dataset and its generated IDs. It is not a general-purpose production test suite. Its invalid writes are caught in subtransactions without retaining valid row changes.
 
-There is no migration history or automated deployment. Agree on a baseline/migration workflow before evolving the shared database. Pushing these files does not apply SQL to Supabase. Do not run them against unrelated projects. All sample identities/data are fictional.
+Repository pushes and hosted database deployments are separate operations. All seeded identities and data are fictional.
 
 ## Baseline placeholders pending team discussion
 
@@ -53,8 +89,8 @@ These are implemented starting points, **not decisions approved by the team**. I
 | Status vocabularies | Provisional CHECK constraints, not transition rules. No enforcement of application deadlines, capacity, actor permissions or acceptance concurrency. |
 | IDs and naming | `snake_case`; numeric IDs use generated bigint identities; other keys remain text. `applied_at` is a timestamp with timezone. |
 | Deletes and catalog values | Referenced deletes use default NO ACTION, no cascades. Natural text keys are case-sensitive. Email must already be lowercase; schema rejects rather than normalizes uppercase. Grade/year remain text. |
-| Auth and API | Private `researchdb` schema; RLS on all 20 tables; no client grants/policies or Auth identity links. Data API remains disabled on the hosted starter. Review ownership/role policies before enabling frontend access. |
+| Auth and API | The application migration adds a private account link, role-scoped reads, and a submission endpoint. The local Data API exposes the dedicated `api` schema. The hosted starter was last verified with the Data API disabled. |
 
 Obvious corrections retained from initial implementation: the design's student FK typo points to the actual `student_pid` key, duplicate applications are constrained as promised by the design, and referencing columns have supporting indexes.
 
-The current checks validate these baseline behaviors; they do not establish that the product rules are final. Frontend authorization, workflow/concurrency and broader matching cases remain future work.
+The baseline checks cover the demo rules. The local Supabase checks cover submission and read-only review, including who can see each application. Self-service signup and broader workflows remain future work.

@@ -1,0 +1,3 @@
+<p><strong>Project:</strong> <%= opening.project_title %> · <strong>Lab:</strong> <%= opening.lab_name %> (<%= opening.department_name %>)</p>
+<p><strong>Professors:</strong> <%= opening.leads.join(', ') || 'None listed' %> · <strong>Research areas:</strong> <%= opening.areas.join(', ') || 'None listed' %></p>
+<p><%= opening.work_mode %> · <%= num(opening.hours_per_week) %> hrs/week · <strong>Deadline:</strong> <%= day(opening.application_deadline) %></p>

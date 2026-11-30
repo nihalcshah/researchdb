@@ -1,14 +1,42 @@
 <%- include('../top') %>
-<h2>My Applications</h2>
-<% if (!applications.length) { %>
-  <p>You haven’t submitted any applications.</p>
-<% } %>
-<% applications.forEach(a => { %>
-  <div class="box card narrow">
-    <p><%= a.opening_title %></p>
-    <p>Status: <strong><%= statusLabels[a.status] %></strong></p>
-  </div>
-<% }) %>
+<div class="narrow">
+  <h2>My Applications</h2>
+  <% if (submitted) { %>
+    <p role="status">Application submitted for <strong><%= submitted.opening_title %></strong>.</p>
+  <% } %>
+  <form method="get" action="<%= base %>/applications">
+    <label>Application status
+      <select name="status">
+        <option value="">All statuses</option>
+        <% Object.entries(statusLabels).forEach(([key, label]) => { %>
+          <option value="<%= key %>" <%= status === key ? 'selected' : '' %>><%= label %></option>
+        <% }) %>
+      </select>
+    </label>
+    <button>Filter</button>
+    <% if (status) { %><a href="<%= base %>/applications">Clear filter</a><% } %>
+  </form>
+  <% if (!hasApplications) { %>
+    <p>You haven’t submitted any applications. <a href="<%= base %>/openings">Browse Openings</a></p>
+  <% } else if (!groups.Active.length && !groups.Completed.length) { %>
+    <p>No applications match this status.</p>
+  <% } %>
+  <% Object.entries(groups).forEach(([group, applications]) => { %>
+    <% if (applications.length) { %>
+    <section class="application-group">
+      <h3><%= group %> applications</h3>
+      <% applications.forEach(a => { %>
+        <article class="box card">
+          <h4><% if (a.available) { %><a href="<%= base %>/openings/<%= a.opening_id %>"><%= a.opening_title %></a><% } else { %><%= a.opening_title %><% } %></h4>
+          <p><strong>Project:</strong> <%= a.project_title %> · <strong>Professors:</strong> <%= a.leads.join(', ') || 'None listed' %></p>
+          <p><strong>Submitted:</strong> <time datetime="<%= iso(a.applied_at) %>"><%= day(a.applied_at) %></time></p>
+          <p>Status: <strong><%= statusLabels[a.status] %></strong></p>
+        </article>
+      <% }) %>
+    </section>
+    <% } %>
+  <% }) %>
+</div>
 </main>
 </body>
 </html>

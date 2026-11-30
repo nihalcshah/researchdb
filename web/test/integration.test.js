@@ -5,6 +5,7 @@ import { Duplex } from 'node:stream';
 import { after, beforeEach, test } from 'node:test';
 import { app } from '../server.js';
 import { db, query } from '../db.js';
+import { createLiveApp } from '../live-server.js';
 
 const server = createServer(app);
 const alex = '/student/demo-alex';
@@ -18,7 +19,7 @@ const seed = readFileSync(new URL('../../seed.sql', import.meta.url), 'utf8');
 let dates;
 
 // Send real HTTP messages through the Node parser and Express without binding a port.
-function request(path, { method = 'GET', form, headers = {} } = {}) {
+function request(path, { method = 'GET', form, headers = {}, httpServer = server } = {}) {
   const chunks = [];
   const socket = new Duplex({
     read() {},
@@ -57,11 +58,28 @@ function request(path, { method = 'GET', form, headers = {} } = {}) {
       socket.destroy();
       resolve({ status: Number(statusLine.split(' ')[1]), headers: responseHeaders, html: raw.slice(endOfHeaders + 4) });
     });
-    server.emit('connection', socket);
+    httpServer.emit('connection', socket);
     const headersText = Object.entries(fields).map(([name, value]) => `${name}: ${value}\r\n`).join('');
     socket.push(`${method} ${path} HTTP/1.1\r\n${headersText}\r\n${body}`);
   });
 }
+
+test('the live workspace serves only the signed-in application flow', async () => {
+  const config = { supabaseUrl: 'https://researchdb.example.invalid', publishableKey: 'sb_publishable_example' };
+  assert.throws(() => createLiveApp({ ...config, publishableKey: 'sb_secret_example' }), /publishable/);
+  const httpServer = createServer(createLiveApp(config));
+  const page = await request('/', { httpServer });
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.match(page.html, /data-publishable-key="sb_publishable_example"/);
+  assert.match(page.html, /id="sign-in"/);
+  assert.match(page.html, /id="reset-password"/);
+  assert.match(page.html, /id="set-password"[^>]*hidden/);
+  assert.equal((await request('/vendor/supabase.js', { httpServer })).status, 200);
+  assert.match(page.html, /id="student-applications" hidden/);
+  assert.match(page.html, /id="professor-applications" hidden/);
+  assert.equal((await request(alex, { httpServer })).status, 404);
+});
 
 const post = (path, form, headers) => request(path, { method: 'POST', form, headers });
 const listing = (path, fields) => request(path + '?' + new URLSearchParams(fields));
@@ -463,7 +481,7 @@ test('professor applicant review shows statements, filters correctly, and update
     assert.match(reviewer.html, new RegExp(`value="${key}" selected>${label}</option>`));
     const student = await request(blair + '/applications');
     assert.match(student.html, new RegExp(`Status: <strong>${label}</strong>`));
-    assert.doesNotMatch(student.html, /Accepted\/Rejected|under_review/);
+    assert.doesNotMatch(student.html, />\s*(?:Accepted\/Rejected|under_review)\s*</);
     if (key === 'interview') assert.match((await request(blair)).html, /<b>1<\/b><span>Interview/);
     if (key === 'accepted') assert.match((await request(blair)).html, /<b>1<\/b><span>Accepted/);
   }
@@ -746,4 +764,218 @@ test('professor matches stay scoped when adjacent bigint opening IDs would round
   assert.match(students.html, /<td>Alex Demo<\/td>/);
   assert.match(students.html, /<td>0%<\/td>/);
   assert.doesNotMatch(students.html, /<td>100%<\/td>/);
+});
+
+test('Browse filters live metadata and sorts scored, zero-score and unscored openings', async () => {
+  await query('UPDATE researchdb.research_opening SET application_deadline = $1 WHERE opening_id = 2', [dates.today]);
+  const created = await post(prof + '/openings', openingForm({ opening_title: 'Unscored Posting' }));
+  assert.equal(created.status, 303);
+  const path = alex + '/openings';
+
+  function titles(page) {
+    assert.equal(page.status, 200);
+    return [...page.html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(match => match[1]);
+  }
+  assert.deepEqual(titles(await listing(path, { sort: 'match' })), [pythonTitle, sqlTitle, 'Unscored Posting']);
+  assert.deepEqual(titles(await listing(path, { sort: 'deadline' })), [sqlTitle, pythonTitle, 'Unscored Posting']);
+  const dashboard = await request(alex);
+  assert.ok(dashboard.html.indexOf(pythonTitle) < dashboard.html.indexOf(sqlTitle));
+  assert.ok(dashboard.html.indexOf(sqlTitle) < dashboard.html.indexOf('Unscored Posting'));
+
+  for (const q of ['mORGAN Demo', 'Demo Qualification Matching', 'Demo Research Lab', 'Fictional position', 'AI']) {
+    assert.equal(titles(await listing(path, { q })).length, 3, q);
+  }
+  assert.deepEqual(titles(await listing(path, {
+    department: 'Computer Science', area: 'AI', max_hours: '8', work_mode: 'Remote', sort: 'deadline',
+  })), [sqlTitle]);
+  assert.deepEqual(titles(await listing(path, { q: 'no such opening' })), []);
+  assert.match((await listing(path, { q: 'no such opening' })).html, /No openings match these filters/);
+  for (const queryString of ['sort=unknown', 'sort=match&sort=deadline']) {
+    assert.equal((await request(path + '?' + queryString)).status, 400);
+  }
+
+  const python = await listing(path, { q: 'Python' });
+  for (const text of ['Demo Qualification Matching', 'Demo Research Lab', 'Dr. Morgan Demo',
+    'Computer Science', 'Research areas:</strong> AI', 'Hybrid', '10 hrs/week', 'Deadline:', 'Already applied',
+    'Required qualifications', 'Preferred qualifications', 'Satisfied', 'Minimum proficiency 3/5', 'Grade A']) {
+    assert.ok(python.html.includes(text), text);
+  }
+  const sql = await listing(path, { q: 'SQL' });
+  assert.match(sql.html, /Not yet applied/);
+  assert.match(sql.html, /\(skill\) — Missing/);
+  assert.match(sql.html, /Your proficiency 3\/5/);
+  const unscored = await listing(path, { q: 'Unscored' });
+  assert.match(unscored.html, /Qualification match<\/strong> No criteria/);
+  assert.match(unscored.html, /Eligibility<\/strong> Eligible/);
+  assert.doesNotMatch(unscored.html, /Qualification breakdown/);
+  await query("UPDATE researchdb.research_project SET project_status = 'completed'");
+  assert.match((await request(alex)).html, /No openings are currently accepting applications/);
+});
+
+test('profile rows support bulk edits and removals with database-backed options and duplicate validation', async () => {
+  await query("INSERT INTO researchdb.skill VALUES ('Research  Methods', 'Research')");
+  await query("INSERT INTO researchdb.course VALUES ('STAT  3000', 'Statistics', 3)");
+  await query("INSERT INTO researchdb.research_area VALUES ('New  Area', NULL)");
+  const path = alex + '/profile';
+  const initial = await request(path);
+  assert.equal(initial.status, 200);
+  assert.match(initial.html, /action="\/student\/demo-alex\/profile"/);
+  for (const text of ['Add interest', 'Add skill', 'Add course', 'Remove skill', 'Research  Methods', 'STAT  3000', 'New  Area']) {
+    assert.ok(initial.html.includes(text), text);
+  }
+  const script = await request('/profile.js');
+  assert.equal(script.status, 200);
+  assert.match(script.html, /row\.remove\(\)/);
+
+  const personal = Object.entries(profile({
+    name: 'Alex Student', academic_year: 'Senior', majors: 'Statistics, Computer Science', minors: 'Music, Mathematics',
+    previous_experience: 'Field study', weekly_available_hours: '17.5',
+  }));
+  const interests = [{ area_name: 'AI', interest_level: '4' }, { area_name: 'New  Area', interest_level: '2' }];
+  const skills = [
+    { skill_name: 'Python', proficiency_level: '5', years_of_experience: '3.5' },
+    { skill_name: 'Research  Methods', proficiency_level: '4', years_of_experience: '1' },
+  ];
+  const courses = [
+    { course_code: 'CS 3114', semester: 'Fall', grade: 'B' },
+    { course_code: 'STAT  3000', semester: 'Spring', grade: 'Pass' },
+  ];
+  const form = (...rows) => personal.concat(rows.flatMap(Object.entries));
+  redirect(await post(path, form(...interests, ...skills, ...courses)), path);
+  const saved = await request(path);
+  for (const text of ['Alex Student', 'Senior', 'Computer Science, Statistics', 'Mathematics, Music', '17.5', 'Field study',
+    'value="Research  Methods" selected', 'value="STAT  3000" selected', 'value="New  Area" selected', 'value="Pass"']) {
+    assert.ok(saved.html.includes(text), text);
+  }
+
+  for (const [row, label] of [
+    [skills[0], /duplicate entries from your skill list/],
+    [courses[0], /duplicate entries from your completed course list/],
+    [interests[0], /duplicate entries from your research interest list/],
+  ]) {
+    await formError(await post(path, form(row, row)), path, label);
+  }
+  await formError(await post(path, form({ ...skills[0], proficiency_level: '6' })), path, /skill proficiency/);
+  await formError(await post(path, form({ ...interests[0], interest_level: '-1' })), path, /interest level/);
+  assert.match((await request(path)).html, /value="STAT  3000" selected/);
+
+  redirect(await post(path, form({ ...skills[1], proficiency_level: '2', years_of_experience: '0.5' },
+    { ...courses[1], semester: 'Summer', grade: 'A' }, { ...interests[1], interest_level: '5' })), path);
+  const edited = await request(path);
+  assert.doesNotMatch(edited.html, /value="Python" selected|value="CS 3114" selected|value="AI" selected|value="Pass"/);
+  assert.match(edited.html, /value="Summer"/);
+  assert.match(edited.html, /value="0\.5"/);
+  assert.match(edited.html, /name="interest_level"[^>]*value="5"/);
+  redirect(await post(path, profile({ majors: '', minors: '', previous_experience: '' })), path);
+  const empty = await request(path);
+  assert.doesNotMatch(empty.html, /value="Research  Methods" selected|value="STAT  3000" selected|value="New  Area" selected/);
+  assert.match(empty.html, /name="majors"[^>]*value=""/);
+  assert.match(empty.html, /name="minors"[^>]*value=""/);
+});
+
+test('My Applications filters grouped records, shows dates, and keeps dashboard statistics current', async () => {
+  const path = alex + '/applications';
+  const submitted = await post(alex + '/openings/2', { statement_of_interest: 'Interested in the SQL opening.' });
+  redirect(submitted, path);
+  const cookie = submitted.headers.get('set-cookie').split(';')[0];
+  assert.match(cookie, /^researchdb_submitted=\d+$/);
+  assert.match(submitted.headers.get('set-cookie'), /Path=\/student\/demo-alex\/applications/);
+  const notice = await request(path, { headers: { Cookie: cookie } });
+  assert.match(notice.html, /Application submitted for <strong>Demo SQL Research Assistant<\/strong>/);
+  assert.match(notice.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);
+  assert.doesNotMatch((await request(path)).html, /Application submitted for/);
+  assert.doesNotMatch((await request(blair + '/applications', { headers: { Cookie: cookie } })).html, /Application submitted for/);
+
+  const [{ application_id: id }] = await query("SELECT application_id FROM researchdb.application WHERE student_pid = 'demo-alex' AND opening_id = 2");
+  redirect(await post(prof + '/applications/1', { status: 'interview' }), prof + '/applications');
+  redirect(await post(prof + '/applications/' + id, { status: 'accepted' }), prof + '/applications');
+  const all = await request(path);
+  assert.equal(all.status, 200);
+  assert.match(all.html, /Active applications[\s\S]+Demo Python Research Assistant[\s\S]+Status: <strong>Interview/);
+  assert.match(all.html, /Completed applications[\s\S]+Demo SQL Research Assistant[\s\S]+Status: <strong>Accepted/);
+  assert.match(all.html, /Demo Qualification Matching · <strong>Professors:<\/strong> Dr\. Morgan Demo/);
+  assert.match(all.html, /<time datetime="\d{4}-\d{2}-\d{2}">/);
+  assert.match(all.html, /href="\/student\/demo-alex\/openings\/1"/);
+
+  const accepted = await listing(path, { status: 'accepted' });
+  assert.match(accepted.html, /value="accepted" selected/);
+  assert.match(accepted.html, /Clear filter/);
+  assert.match(accepted.html, /Completed applications/);
+  assert.doesNotMatch(accepted.html, /Demo Python Research Assistant/);
+  assert.match((await listing(path, { status: 'withdrawn' })).html, /No applications match this status/);
+  assert.equal((await listing(path, { status: 'unknown' })).status, 400);
+  assert.equal((await request(path + '?status=accepted&status=interview')).status, 400);
+
+  const dashboard = await request(alex);
+  assert.match(dashboard.html, /<b>1<\/b><span>Active/);
+  assert.match(dashboard.html, /<b>1<\/b><span>Interview/);
+  assert.match(dashboard.html, /<b>1<\/b><span>Accepted/);
+  assert.match(dashboard.html, /1 completed/);
+  assert.match(dashboard.html, /href="\/student\/demo-alex\/applications">View My Applications/);
+  await query("UPDATE researchdb.research_opening SET opening_status = 'closed' WHERE opening_id = 2");
+  const archived = await listing(path, { status: 'accepted' });
+  assert.match(archived.html, /Demo SQL Research Assistant/);
+  assert.doesNotMatch(archived.html, /href="\/student\/demo-alex\/openings\/2"/);
+});
+
+test('a professor-created opening follows discovery, profile matching, submission and review through both interfaces', async () => {
+  const studentId = 'student/field researcher';
+  const base = '/student/' + encodeURIComponent(studentId);
+  await query(`INSERT INTO researchdb.student (student_pid, name, email, academic_year, weekly_available_hours)
+    VALUES ($1, 'Field Researcher', 'field@example.invalid', 'Senior', 12)`, [studentId]);
+  await query("INSERT INTO researchdb.skill VALUES ('Survey Analysis', 'Research')");
+  await query("INSERT INTO researchdb.course VALUES ('STAT 4020', 'Survey Practice', 3)");
+
+  const title = 'Field Survey Assistant';
+  const create = await post(prof + '/openings', openingForm({ opening_title: title, description: 'Prepare field surveys' }));
+  assert.equal(create.status, 303);
+  const id = new URL(create.headers.get('location'), 'http://localhost').searchParams.get('opening');
+  assert.ok(id);
+  const requirementPath = prof + '/projects?opening=' + id;
+  redirect(await post(prof + '/openings/' + id + '/skills', skillRows(['Survey Analysis', 'Required', '4'])), requirementPath);
+  redirect(await post(prof + '/openings/' + id + '/courses', courseRows(['STAT 4020', 'Preferred'])), requirementPath);
+
+  const browse = () => listing(base + '/openings', { q: title });
+  const before = await browse();
+  assert.match(before.html, /Field Survey Assistant/);
+  assert.match(before.html, /Qualification match<\/strong> 0%/);
+  assert.match(before.html, /Eligibility<\/strong> Ineligible/);
+
+  const personal = Object.entries(profile({ name: 'Field Researcher', academic_year: 'Senior', email: 'field@example.invalid',
+    weekly_available_hours: '12', majors: 'Statistics', minors: 'Geography' }));
+  const skill = Object.entries({ skill_name: 'Survey Analysis', proficiency_level: '4', years_of_experience: '2' });
+  redirect(await post(base + '/profile', personal.concat(skill)), base + '/profile');
+  const partial = await browse();
+  assert.match(partial.html, /Qualification match<\/strong> 66\.7%/);
+  assert.match(partial.html, /Eligibility<\/strong> Eligible/);
+  assert.match(partial.html, /Missing preferred<\/strong> STAT 4020/);
+  const course = Object.entries({ course_code: 'STAT 4020', semester: 'Spring 2026', grade: 'B' });
+  redirect(await post(base + '/profile', personal.concat(skill, course)), base + '/profile');
+  assert.match((await browse()).html, /Qualification match<\/strong> 100%/);
+
+  const detailsPath = base + '/openings/' + id;
+  const details = await request(detailsPath);
+  assert.equal(details.status, 200);
+  for (const text of ['Prepare field surveys', 'Lab location:', 'Positions:', 'From My Profile',
+    'Field Researcher', 'Geography', 'Your proficiency 4/5', '2 years of experience', 'Spring 2026 · Grade B']) {
+    assert.ok(details.html.includes(text), text);
+  }
+  const submission = await post(detailsPath, { statement_of_interest: 'I have experience preparing surveys.' });
+  redirect(submission, base + '/applications');
+  const receipt = await request(base + '/applications', { headers: { Cookie: submission.headers.get('set-cookie').split(';')[0] } });
+  assert.match(receipt.html, /Application submitted for <strong>Field Survey Assistant/);
+  assert.match((await browse()).html, /Already applied/);
+  assert.match((await request(detailsPath)).html, /You already applied/);
+
+  const professorReview = prof + '/applications?opening=' + id;
+  const review = await request(professorReview);
+  assert.match(review.html, /Field Researcher/);
+  assert.match(review.html, /I have experience preparing surveys/);
+  assert.match(review.html, /Qualification match<\/strong> 100%/);
+  const [{ application_id: applicationId }] = await query('SELECT application_id FROM researchdb.application WHERE student_pid = $1',
+    [studentId]);
+  redirect(await post(prof + '/applications/' + applicationId + '?opening=' + id, { status: 'under_review' }), professorReview);
+  const filtered = await listing(base + '/applications', { status: 'under_review' });
+  assert.match(filtered.html, /Status: <strong>Under Review/);
+  await followLinks(new Set([base]), path => path.startsWith(base));
 });

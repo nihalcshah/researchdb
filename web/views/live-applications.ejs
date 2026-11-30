@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Applications | ResearchMatch</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/vendor/supabase.js"></script>
+  <script type="module" src="/live-applications.js"></script>
+</head>
+<body>
+  <header class="bar"><a class="brand" href="/">ResearchMatch</a><button id="sign-out" type="button" hidden>Sign out</button></header>
+  <main class="narrow" data-supabase-url="<%= supabaseUrl %>" data-publishable-key="<%= publishableKey %>">
+    <h1>Applications</h1>
+    <p id="workspace-status" role="status">Checking your session…</p>
+    <p id="workspace-error" class="error" role="alert" hidden></p>
+    <form id="sign-in" class="box thin" method="post" hidden>
+      <h2>Log in</h2>
+      <label>Email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Log in</button>
+      <button type="submit" id="reset-password" formnovalidate>Reset password</button>
+    </form>
+    <form id="set-password" class="box thin" method="post" hidden>
+      <h2>Set your password</h2>
+      <label>New password <input name="password" type="password" autocomplete="new-password" required></label>
+      <button type="submit">Save password</button>
+    </form>
+    <section id="student-applications" hidden>
+      <form id="application-form" class="box thin" hidden>
+        <h2>Apply to an opening</h2>
+        <label>Research opening <select id="application-opening" name="opening" required></select></label>
+        <p id="opening-details"></p>
+        <p id="opening-description"></p>
+        <label>Statement of interest <textarea name="statement" rows="5" required></textarea></label>
+        <button type="submit">Submit application</button>
+      </form>
+      <p id="openings-empty" hidden>No openings are available to apply to.</p>
+      <h2>My applications</h2>
+      <div id="student-application-list"></div>
+    </section>
+    <section id="professor-applications" hidden>
+      <h2>Applications to your projects</h2>
+      <div id="professor-application-list"></div>
+    </section>
+  </main>
+</body>
+</html>

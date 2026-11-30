@@ -1,60 +1,45 @@
 <%- include('../top') %>
-<form method="post" class="cols wide-left">
+<form method="post" action="<%= base %>/profile" class="cols wide-left">
   <div class="box">
     <h2>Basic Info</h2>
     <div class="grid2">
       <label>Name <input name="name" required value="<%= s.name %>"></label>
       <label>Academic Year <input name="academic_year" required value="<%= s.academic_year %>"></label>
-      <label>Majors <input name="majors" value="<%= majors.join(', ') %>"></label>
-      <label>Minors <input name="minors" value="<%= minors.join(', ') %>"></label>
+      <label>Majors <input name="majors" aria-describedby="multiple-subjects" value="<%= majors.join(', ') %>"></label>
+      <label>Minors <input name="minors" aria-describedby="multiple-subjects" value="<%= minors.join(', ') %>"></label>
       <label>Weekly avail. Hours <input type="number" name="weekly_available_hours" min="0" max="168" step="any" required value="<%= num(s.weekly_available_hours) %>"></label>
       <label>Email <input name="email" type="email" required value="<%= s.email %>"></label>
     </div>
+    <p id="multiple-subjects">Separate multiple majors or minors with commas.</p>
     <label>Previous Experience <textarea name="previous_experience" rows="2"><%= s.previous_experience || '' %></textarea></label>
-    <label>Research Interests</label>
-    <table class="inner">
-      <tr><th>Area</th><th>Interest level (1-5)</th></tr>
-      <% [...interests, { area_name: '', interest_level: '' }].forEach(i => { %>
-      <tr>
-        <td><select name="area_name"><option value=""></option>
-          <% allAreas.forEach(a => { %><option <%= i.area_name === a.area_name ? 'selected' : '' %>><%= a.area_name %></option><% }) %></select></td>
-        <td><input type="number" name="interest_level" min="1" max="5" value="<%= i.interest_level %>"></td>
-      </tr>
-      <% }) %>
-    </table>
-    <p><button>Save</button></p>
+    <%- include('profile-table', {
+      heading: 'Research Interests', rows: interests, key: 'area_name', label: 'Research area',
+      addLabel: 'Add interest', options: allAreas.map(area => area.area_name),
+      fields: [{ key: 'interest_level', label: 'Interest level (1–5)', type: 'number', min: 1, max: 5 }],
+    }) %>
+    <p><button>Save Profile</button></p>
   </div>
   <div>
     <div class="box">
-      <h2>Skills</h2>
-      <table class="inner">
-        <tr><th>Skill</th><th>Proficiency (1-5)</th><th>Years</th></tr>
-        <% [...skills, { skill_name: '', proficiency_level: '', years_of_experience: null }].forEach(k => { %>
-        <tr>
-          <td><select name="skill_name"><option value=""></option>
-            <% allSkills.forEach(a => { %><option <%= k.skill_name === a.name ? 'selected' : '' %>><%= a.name %></option><% }) %></select></td>
-          <td><input type="number" name="proficiency_level" min="1" max="5" value="<%= k.proficiency_level %>"></td>
-          <td><input type="number" name="years_of_experience" min="0" max="999.99" step="any" value="<%= num(k.years_of_experience) %>"></td>
-        </tr>
-        <% }) %>
-      </table>
+      <%- include('profile-table', {
+        heading: 'Skills', rows: skills, key: 'skill_name', label: 'Skill',
+        addLabel: 'Add skill', options: allSkills.map(skill => skill.name),
+        fields: [
+          { key: 'proficiency_level', label: 'Proficiency (1–5)', type: 'number', min: 1, max: 5 },
+          { key: 'years_of_experience', label: 'Years', type: 'number', min: 0, max: 999.99, step: 'any' },
+        ],
+      }) %>
     </div>
     <div class="box">
-      <h2>Completed Courses</h2>
-      <table class="inner">
-        <tr><th>Course</th><th>Semester</th><th>Grade</th></tr>
-        <% [...courses, { course_code: '', semester: '', grade: '' }].forEach(c => { %>
-        <tr>
-          <td><select name="course_code"><option value=""></option>
-            <% allCourses.forEach(a => { %><option <%= c.course_code === a.course_code ? 'selected' : '' %>><%= a.course_code %></option><% }) %></select></td>
-          <td><input name="semester" value="<%= c.semester %>"></td>
-          <td><input name="grade" value="<%= c.grade %>"></td>
-        </tr>
-        <% }) %>
-      </table>
+      <%- include('profile-table', {
+        heading: 'Completed Courses', rows: courses, key: 'course_code', label: 'Course',
+        addLabel: 'Add course', options: allCourses.map(course => course.course_code),
+        fields: [{ key: 'semester', label: 'Semester' }, { key: 'grade', label: 'Grade' }],
+      }) %>
     </div>
   </div>
 </form>
+<script src="/profile.js" defer></script>
 </main>
 </body>
 </html>
