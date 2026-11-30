@@ -38,14 +38,26 @@ supabase test db --local
 
 Use `supabase db reset --local` to rebuild that local database from the migrations and fictional seed. The `api` schema exposes just the application workspace. The default `npm --prefix web start` launches the original in-memory demo.
 
-Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from the local Supabase project, then launch the live workspace.
+### Run and test the live workspace
+
+Create a Git-ignored `web/.env`. For hosted testing, open the Supabase dashboard for the test project and click **Connect** to copy the **Project URL** and **Publishable key**. The key is also under **Settings → API Keys**. For local testing, use the API URL and publishable key shown by `supabase start`.
+
+```dotenv
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_replace_me
+PORT=3001
+```
+
+Use the publishable key because the browser sends it with requests. Keep database passwords, connection strings, and secret or `service_role` keys out of this setup.
+
+From the repository root, install the dependencies and start the workspace with the `.env` file loaded.
 
 ```sh
 npm --prefix web ci --ignore-scripts
-npm --prefix web run start:live
+node --env-file=web/.env web/live-server.js
 ```
 
-The live workspace accepts email and password for provisioned Supabase Auth users. The browser SDK keeps the signed-in session across reloads, and Sign out ends the session in this browser. To use a hosted project, set the same environment variables to its project URL and publishable key after configuring its application schema and Data API.
+Open [http://localhost:3001/](http://localhost:3001/) and sign in with a provisioned Supabase Auth test account. The browser SDK keeps the session across reloads, and **Sign out** ends the session in this browser. For hosted end-to-end testing, the project needs the application persistence migration, the Data API enabled with `api` in **Exposed schemas**, and an Auth account linked to a student or professor profile.
 
 For email invitations and password resets, add the live app URL (for example, `http://localhost:3001/`) to the Supabase Auth redirect allowlist. Send new invitations with that destination, or use the live app URL as the Site URL when it is the default for the project. A user who already accepted an invitation can use **Reset password** on the login form to set their first password.
 
