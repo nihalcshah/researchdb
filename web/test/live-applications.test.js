@@ -1,15 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applicationApi } from '../public/application-api.js';
-import { applicationSession } from '../public/application-session.js';
+import { createApplicationSession } from '../public/application-session.js';
 
 const config = {
   supabaseUrl: 'https://researchdb.example.invalid',
   publishableKey: 'sb_publishable_example',
 };
 
-test('the sign-in stub starts signed out', async () => {
-  assert.equal(await applicationSession.getSession(), null);
+test('the session adapter maps Supabase sign-in and sign-out', async () => {
+  let session = null;
+  let onChange;
+  let unsubscribed = false;
+  const adapter = createApplicationSession({
+    getSession: async () => ({ data: { session }, error: null }),
+    onAuthStateChange(callback) {
+      onChange = callback;
+      return { data: { subscription: { unsubscribe() { unsubscribed = true; } } } };
+    },
+  });
+  const users = [];
+  const unsubscribe = adapter.subscribe(userId => users.push(userId));
+  assert.equal(await adapter.getSession(), null);
+  session = { user: { id: 'student-id' }, access_token: 'session-token' };
+  onChange('SIGNED_IN', session);
+  assert.deepEqual(await adapter.getSession(), { userId: 'student-id', accessToken: 'session-token' });
+  onChange('SIGNED_OUT', null);
+  assert.deepEqual(users, ['student-id', null]);
+  unsubscribe();
+  assert.equal(unsubscribed, true);
 });
 
 test('Data API requests target the api schema and submit only an opening and statement', async t => {

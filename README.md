@@ -45,7 +45,7 @@ npm --prefix web ci --ignore-scripts
 npm --prefix web run start:live
 ```
 
-The sign-in teammate can wire their existing client into [`web/public/application-session.js`](web/public/application-session.js). Implement `getSession()` to return `{ userId, accessToken }` for the current Supabase Auth session or `null` while signed out. Implement `subscribe(callback)` to notify the workspace on sign-in, sign-out, and account changes, and return an unsubscribe function. The stub starts signed out. The access token comes from the provider and stays in memory in the application workspace.
+The live workspace accepts email and password for provisioned Supabase Auth users. The browser SDK keeps the signed-in session across reloads, and Sign out ends the session in this browser. To use a hosted project, set the same environment variables to its project URL and publishable key after configuring its application schema and Data API.
 
 Provision demo users via Supabase Auth, then link their UUIDs in `researchdb.application_account` through trusted SQL. Each link assigns exactly one student or professor record. `project_lead` determines which applicants a professor can see. The playthrough uses two separate accounts, a student submitting a new statement and the assigned professor opening the read-only applicant list.
 
@@ -79,4 +79,4 @@ These are implemented starting points, **not decisions approved by the team**. I
 
 Obvious corrections retained from initial implementation: the design's student FK typo points to the actual `student_pid` key, duplicate applications are constrained as promised by the design, and referencing columns have supporting indexes.
 
-The baseline checks cover the demo rules. The local Supabase checks cover submission and read-only review, including who can see each application. Real sign-in and broader workflows remain future work.
+The baseline checks cover the demo rules. The local Supabase checks cover submission and read-only review, including who can see each application. Self-service signup, password recovery, and broader workflows remain future work.
