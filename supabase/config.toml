@@ -1,0 +1,20 @@
+project_id = "researchdb"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["api"]
+extra_search_path = ["extensions"]
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["../seed.sql"]
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+enable_signup = false
