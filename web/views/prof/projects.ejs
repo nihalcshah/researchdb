@@ -1,4 +1,4 @@
-<%- include('../top') %>
+<%- include('../top', { pageTitle: 'Projects & openings' }) %>
 <div class="cols wide-right">
   <div class="box">
     <h2>My Projects</h2>
@@ -34,13 +34,13 @@
       <h2>Skill Requirements</h2>
       <table class="inner">
         <tr><th>Skill</th><th>Type</th><th>Proficiency</th></tr>
-        <% [...skills, { skill_name: '', requirement_type: '', min_proficiency: '' }].forEach(r => { %>
+        <% [...skills, { skill_name: '', requirement_type: '', min_proficiency: '' }].forEach((r, index) => { %>
         <tr>
-          <td><select name="skill_name"><option value=""></option>
+          <td><select aria-label="Skill, row <%= index + 1 %>" name="skill_name"><option value=""></option>
             <% allSkills.forEach(a => { %><option value="<%= a.name %>" <%= r.skill_name === a.name ? 'selected' : '' %>><%= a.name %></option><% }) %></select></td>
-          <td><select name="requirement_type">
+          <td><select aria-label="Requirement type, row <%= index + 1 %>" name="requirement_type">
             <% requirementTypes.forEach(t => { %><option <%= r.requirement_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></td>
-          <td><input type="number" name="min_proficiency" min="1" max="5" value="<%= r.min_proficiency %>"></td>
+          <td><input type="number" aria-label="Minimum proficiency, row <%= index + 1 %>" name="min_proficiency" min="1" max="5" value="<%= r.min_proficiency %>"></td>
         </tr>
         <% }) %>
       </table>
@@ -50,11 +50,11 @@
       <h2>Course Requirements</h2>
       <table class="inner">
         <tr><th>Course</th><th>Type</th></tr>
-        <% [...courses, { course_code: '', requirement_type: '' }].forEach(r => { %>
+        <% [...courses, { course_code: '', requirement_type: '' }].forEach((r, index) => { %>
         <tr>
-          <td><select name="course_code"><option value=""></option>
+          <td><select aria-label="Course, row <%= index + 1 %>" name="course_code"><option value=""></option>
             <% allCourses.forEach(a => { %><option value="<%= a.course_code %>" <%= r.course_code === a.course_code ? 'selected' : '' %>><%= a.course_code %></option><% }) %></select></td>
-          <td><select name="requirement_type">
+          <td><select aria-label="Requirement type, row <%= index + 1 %>" name="requirement_type">
             <% requirementTypes.forEach(t => { %><option <%= r.requirement_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></td>
         </tr>
         <% }) %>

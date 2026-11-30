@@ -1,4 +1,4 @@
-<%- include('top', { error: null }) %>
+<%- include('top', { error: null, pageTitle: "Request unsuccessful", narrowPage: true }) %>
 <div class="box narrow">
   <p class="error" role="alert"><%= message %></p>
   <a href="<%= locals.back || locals.base || '/' %>"><%= locals.back ? 'Back to opening' : locals.base ? 'Back to dashboard' : 'Back to home' %></a>

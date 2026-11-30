@@ -1,6 +1,5 @@
-<%- include('../top') %>
+<%- include('../top', { pageTitle: `New ${recordType}`, narrowPage: true }) %>
 <div class="box narrow">
-  <h2>New <%= recordType %></h2>
   <% if (typeof prerequisite !== 'undefined' && prerequisite) { %>
     <p><%= prerequisite.message %></p>
     <p><a class="button" href="<%= base + prerequisite.path %>"><%= prerequisite.label %></a></p>

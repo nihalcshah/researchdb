@@ -1,24 +1,33 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<title>ResearchMatch</title>
-<link rel="stylesheet" href="/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= pageTitle %> · ResearchMatch</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 <header class="bar">
-  <a class="brand" href="/">ResearchMatch</a>
-  <% if (typeof role !== 'undefined' && role === 'student') { %>
-    <a href="<%= base %>" class="<%= tab === 'dashboard' ? 'on' : '' %>">Dashboard</a>
-    <a href="<%= base %>/openings" class="<%= tab === 'browse' ? 'on' : '' %>">Browse Openings</a>
-    <a href="<%= base %>/applications" class="<%= tab === 'applications' ? 'on' : '' %>">My Applications</a>
-    <a href="<%= base %>/profile" class="<%= tab === 'profile' ? 'on' : '' %>">My Profile</a>
-  <% } else if (typeof role !== 'undefined' && role === 'prof') { %>
-    <a href="<%= base %>" class="<%= tab === 'dashboard' ? 'on' : '' %>">Dashboard</a>
-    <a href="<%= base %>/labs" class="<%= tab === 'labs' ? 'on' : '' %>">My Labs</a>
-    <a href="<%= base %>/projects" class="<%= tab === 'projects' ? 'on' : '' %>">Projects &amp; Openings</a>
-    <a href="<%= base %>/students" class="<%= tab === 'students' ? 'on' : '' %>">Find Students</a>
-  <% } %>
+  <div class="masthead">
+    <a class="brand" href="/">ResearchMatch</a>
+    <% if (locals.role) {
+      const links = role === 'student' ? [
+        ['dashboard', '', 'Dashboard'], ['browse', '/openings', 'Browse'],
+        ['applications', '/applications', 'Applications'], ['profile', '/profile', 'Profile']
+      ] : [
+        ['dashboard', '', 'Dashboard'], ['labs', '/labs', 'My labs'],
+        ['projects', '/projects', 'Projects & openings'], ['students', '/students', 'Find students'],
+        ['applications', '/applications', 'Applications']
+      ]; %>
+      <nav aria-label="Workspace">
+        <% links.forEach(([key, path, label]) => { %>
+          <a href="<%= base + path %>"<% if (key === tab) { %> aria-current="page"<% } %>><%= label %></a>
+        <% }) %>
+      </nav>
+    <% } %>
+  </div>
 </header>
-<main>
-<% if (typeof error !== 'undefined' && error) { %><p class="error" role="alert"><%= error %></p><% } %>
+<main id="main" tabindex="-1"<% if (locals.narrowPage) { %> class="narrow-page"<% } %>>
+<h1><%= pageTitle %></h1>
+<% if (locals.error) { %><p class="error" role="alert"><%= error %></p><% } %>

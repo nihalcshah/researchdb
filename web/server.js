@@ -21,9 +21,14 @@ const statusLabels = {
   accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn',
 };
 const activeApplicationStatuses = ['submitted', 'under_review', 'interview'];
-const browseSorts = { match: 'Qualification match', deadline: 'Application deadline' };
+const browseSorts = { match: 'Qualification match', deadline: 'Application deadline', hours: 'Weekly hours' };
 const byDeadline = (a, b) => new Date(a.application_deadline) - new Date(b.application_deadline);
 const byMatch = (a, b) => (b.match_percent ?? -1) - (a.match_percent ?? -1) || byDeadline(a, b);
+const browseOrder = {
+  match: byMatch,
+  deadline: byDeadline,
+  hours: (a, b) => Number(a.hours_per_week) - Number(b.hours_per_week) || byDeadline(a, b),
+};
 const projectStatuses = ['planned', 'active', 'completed', 'cancelled'];
 const openingStatuses = ['draft', 'open', 'closed', 'filled'];
 const workModes = ['Remote', 'In-Person', 'Hybrid'];
@@ -128,7 +133,7 @@ student.get('/openings', async (req, res) => {
       (!f.area || o.areas.includes(f.area)) &&
       (f.max_hours === null || Number(o.hours_per_week) <= f.max_hours) &&
       (!f.work_mode || o.work_mode === f.work_mode))
-    .sort(f.sort === 'deadline' ? byDeadline : byMatch);
+    .sort(browseOrder[f.sort]);
   const departments = await query('SELECT DISTINCT department_name FROM researchdb.research_lab ORDER BY 1');
   const areas = await query('SELECT area_name FROM researchdb.research_area ORDER BY 1');
   res.render('student/browse', { tab: 'browse', f, results, departments, areas, browseSorts });
@@ -558,7 +563,7 @@ prof.get('/applications', async (req, res) => {
   const openingId = req.query.opening === undefined ? null : recordId(req.query.opening, 'Opening');
   const opening = openingId ? await professorOpening(db, openingId, req.prof.professor_id) : null;
   const rows = await applicantReview(req.prof.professor_id, openingId);
-  res.render('prof/applications', { tab: 'projects', rows, opening, openingId });
+  res.render('prof/applications', { tab: 'applications', rows, opening, openingId });
 });
 
 const reviewPage = req => typeof req.query.opening === 'string'

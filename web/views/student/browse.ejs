@@ -1,45 +1,80 @@
-<%- include('../top') %>
-<form method="get" class="cols wide-right">
-  <div class="box">
-    <h2>Filters</h2>
-    <label>Department
-      <select name="department"><option value=""></option>
-        <% departments.forEach(d => { %><option value="<%= d.department_name %>" <%= f.department === d.department_name ? 'selected' : '' %>><%= d.department_name %></option><% }) %>
-      </select></label>
-    <label>Research Area
-      <select name="area"><option value=""></option>
-        <% areas.forEach(a => { %><option value="<%= a.area_name %>" <%= f.area === a.area_name ? 'selected' : '' %>><%= a.area_name %></option><% }) %>
-      </select></label>
-    <label>Max hours / week
-      <input type="number" name="max_hours" min="0" step="any" value="<%= f.max_hours ?? '' %>"></label>
-    <label>Work Mode
-      <select name="work_mode"><option value=""></option>
-        <% workModes.forEach(w => { %><option value="<%= w %>" <%= f.work_mode === w ? 'selected' : '' %>><%= w %></option><% }) %>
-      </select></label>
-  </div>
-  <div>
-    <div class="search">
-      <input type="search" name="q" aria-label="Search openings" placeholder="Search openings" value="<%= f.q || '' %>">
-      <button>Search</button>
+<%- include('../top', { pageTitle: 'Browse openings' }) %>
+<form class="catalog" method="get">
+  <details class="filters" id="catalog-filters" open>
+    <% const filterCount = [f.department, f.area, f.max_hours, f.work_mode].filter(v => v !== null && v !== '').length; %>
+    <summary>Filters<% if (filterCount) { %> (<%= filterCount %> active)<% } %></summary>
+    <div class="filter-fields">
+      <div><label for="filter-department">Department</label>
+        <select id="filter-department" name="department"><option value="">All departments</option>
+          <% departments.forEach(d => { %><option value="<%= d.department_name %>" <%= f.department === d.department_name ? 'selected' : '' %>><%= d.department_name %></option><% }) %>
+        </select></div>
+      <div><label for="filter-area">Research area</label>
+        <select id="filter-area" name="area"><option value="">All research areas</option>
+          <% areas.forEach(a => { %><option value="<%= a.area_name %>" <%= f.area === a.area_name ? 'selected' : '' %>><%= a.area_name %></option><% }) %>
+        </select></div>
+      <div><label for="filter-hours">Maximum weekly hours</label>
+        <input id="filter-hours" type="number" name="max_hours" min="0" step="any" placeholder="Any" value="<%= f.max_hours ?? '' %>"></div>
+      <div><label for="filter-work_mode">Work mode</label>
+        <select id="filter-work_mode" name="work_mode"><option value="">All work modes</option>
+          <% workModes.forEach(w => { %><option value="<%= w %>" <%= f.work_mode === w ? 'selected' : '' %>><%= w %></option><% }) %>
+        </select></div>
+      <div class="actions"><button>Apply filters</button><a href="<%= base %>/openings">Clear all</a></div>
     </div>
-    <label>Sort by
-      <select name="sort">
-        <% Object.entries(browseSorts).forEach(([value, label]) => { %>
-          <option value="<%= value %>" <%= f.sort === value ? 'selected' : '' %>><%= label %></option>
-        <% }) %>
-      </select>
-    </label>
-    <% if (!results.length) { %><p>No openings match these filters.</p><% } %>
+  </details>
+  <section class="results" aria-labelledby="result-count">
+    <div class="catalog-tools">
+      <div class="catalog-search">
+        <input type="search" aria-label="Search openings" name="q" placeholder="Search the catalog…" value="<%= f.q || '' %>">
+        <button aria-label="Search openings" title="Search openings"><span class="search-icon" aria-hidden="true"></span></button>
+      </div>
+      <label class="sort">Sort by
+        <select name="sort" id="catalog-sort">
+          <% Object.entries(browseSorts).forEach(([value, label]) => { %>
+            <option value="<%= value %>" <%= f.sort === value ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </label>
+      <noscript><button>Update results</button></noscript>
+    </div>
+    <h2 class="result-count" id="result-count"><%= results.length %> <%= results.length === 1 ? 'opening' : 'openings' %></h2>
+    <% if (!results.length) { %>
+      <p>No openings match these filters. <a href="<%= base %>/openings">Show all openings</a></p>
+    <% } %>
     <% results.forEach(r => { %>
-    <div class="box card">
-      <h3><%= r.opening_title %></h3>
-      <%- include('opening-info', { opening: r }) %>
-      <%- include('qualifications', { match: r, expanded: false }) %>
-      <div class="row"><span><%= r.already_applied ? 'Already applied' : 'Not yet applied' %></span><a href="<%= base %>/openings/<%= r.opening_id %>">View opening</a></div>
-    </div>
+      <article class="listing">
+        <div>
+          <div class="listing-title">
+            <h3><%= r.opening_title %></h3>
+            <span class="eligibility <%= r.eligible ? 'eligible' : 'ineligible' %>"><strong class="visually-hidden">Eligibility</strong> <%= r.eligible ? 'Eligible' : 'Ineligible' %></span>
+          </div>
+          <p class="byline"><%= r.lab_name %> · <%= r.department_name %></p>
+          <p class="score"><strong>Qualification match</strong> <%= r.match_percent === null ? 'No criteria' : pct(r.match_percent) %></p>
+          <% if (!r.hours_fit) { %><p class="fit-note">Ineligible (available hours below requirement)</p><% } %>
+          <details class="listing-details">
+            <summary><%= r.qualifications.length ? 'Qualification breakdown' : 'Opening details' %></summary>
+            <div class="breakdown">
+              <p><strong>Project:</strong> <%= r.project_title %></p>
+              <p><strong>Professors:</strong> <%= r.leads.join(', ') || 'None listed' %></p>
+              <p><strong>Research areas:</strong> <%= r.areas.join(', ') || 'None listed' %></p>
+              <%- include('missing-criteria', { match: r }) %>
+              <%- include('criteria', { match: r }) %>
+            </div>
+          </details>
+          <div class="listing-action">
+            <a class="opening-link" href="<%= base %>/openings/<%= r.opening_id %>">View opening<span aria-hidden="true"> →</span></a>
+            <span><%= r.already_applied ? 'Already applied' : 'Not yet applied' %></span>
+          </div>
+        </div>
+        <dl class="terms">
+          <div><dt>Work mode</dt><dd><%= r.work_mode %></dd></div>
+          <div><dt>Weekly commitment</dt><dd><%= num(r.hours_per_week) %> hrs/week</dd></div>
+          <div><dt>Deadline:</dt><dd><time datetime="<%= iso(r.application_deadline) %>"><%= day(r.application_deadline) %></time></dd></div>
+        </dl>
+      </article>
     <% }) %>
-  </div>
+  </section>
 </form>
+<script src="/catalog.js" defer></script>
 </main>
 </body>
 </html>

@@ -778,6 +778,8 @@ test('Browse filters live metadata and sorts scored, zero-score and unscored ope
   }
   assert.deepEqual(titles(await listing(path, { sort: 'match' })), [pythonTitle, sqlTitle, 'Unscored Posting']);
   assert.deepEqual(titles(await listing(path, { sort: 'deadline' })), [sqlTitle, pythonTitle, 'Unscored Posting']);
+  await query('UPDATE researchdb.research_opening SET hours_per_week = 2 WHERE opening_title = $1', ['Unscored Posting']);
+  assert.deepEqual(titles(await listing(path, { sort: 'hours' })), ['Unscored Posting', sqlTitle, pythonTitle]);
   const dashboard = await request(alex);
   assert.ok(dashboard.html.indexOf(pythonTitle) < dashboard.html.indexOf(sqlTitle));
   assert.ok(dashboard.html.indexOf(sqlTitle) < dashboard.html.indexOf('Unscored Posting'));

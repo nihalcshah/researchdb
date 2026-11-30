@@ -1,10 +1,10 @@
-<%- include('../top') %>
+<%- include('../top', { pageTitle: 'Student dashboard' }) %>
 <div class="cols wide-left">
   <div class="box tall">
     <h2>Top Matches</h2>
     <% if (!matches.length) { %><p>No openings are currently accepting applications.</p><% } else { %>
     <table>
-      <tr><th>Opening</th><th>Project - Lab</th><th>Hrs/wk</th><th>Deadline</th><th>Qualifications</th><th></th></tr>
+      <tr><th>Opening</th><th>Project - Lab</th><th>Hrs/wk</th><th>Deadline</th><th>Qualifications</th><th><span class="visually-hidden">Opening details</span></th></tr>
       <% matches.forEach(m => { %>
       <tr>
         <td><%= m.opening_title %></td>
