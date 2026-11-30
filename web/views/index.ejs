@@ -1,0 +1,14 @@
+<%- include('top') %>
+<div class="cols">
+  <div class="box">
+    <h2>Students</h2>
+    <% students.forEach(s => { %><p><a href="/student/<%= encodeURIComponent(s.student_pid) %>"><%= s.name %></a></p><% }) %>
+  </div>
+  <div class="box">
+    <h2>Professors</h2>
+    <% professors.forEach(p => { %><p><a href="/prof/<%= encodeURIComponent(p.professor_id) %>"><%= p.name %></a></p><% }) %>
+  </div>
+</div>
+</main>
+</body>
+</html>

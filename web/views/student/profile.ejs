@@ -1,0 +1,60 @@
+<%- include('../top') %>
+<form method="post" class="cols wide-left">
+  <div class="box">
+    <h2>Basic Info</h2>
+    <div class="grid2">
+      <label>Name <input name="name" value="<%= s.name %>"></label>
+      <label>Academic Year <input name="academic_year" value="<%= s.academic_year %>"></label>
+      <label>Majors <input name="majors" value="<%= majors.join(', ') %>"></label>
+      <label>Minors <input name="minors" value="<%= minors.join(', ') %>"></label>
+      <label>Weekly avail. Hours <input type="number" name="weekly_available_hours" step="any" value="<%= num(s.weekly_available_hours) %>"></label>
+      <label>Email <input name="email" value="<%= s.email %>"></label>
+    </div>
+    <label>Previous Experience <textarea name="previous_experience" rows="2"><%= s.previous_experience || '' %></textarea></label>
+    <label>Research Interests</label>
+    <table class="inner">
+      <tr><th>Area</th><th>Interest level (1-5)</th></tr>
+      <% [...interests, { area_name: '', interest_level: '' }].forEach(i => { %>
+      <tr>
+        <td><select name="area_name"><option value=""></option>
+          <% allAreas.forEach(a => { %><option <%= i.area_name === a.area_name ? 'selected' : '' %>><%= a.area_name %></option><% }) %></select></td>
+        <td><input type="number" name="interest_level" min="1" max="5" value="<%= i.interest_level %>"></td>
+      </tr>
+      <% }) %>
+    </table>
+    <p><button>Save</button></p>
+  </div>
+  <div>
+    <div class="box">
+      <h2>Skills</h2>
+      <table class="inner">
+        <tr><th>Skill</th><th>Proficiency (1-5)</th><th>Years</th></tr>
+        <% [...skills, { skill_name: '', proficiency_level: '', years_of_experience: null }].forEach(k => { %>
+        <tr>
+          <td><select name="skill_name"><option value=""></option>
+            <% allSkills.forEach(a => { %><option <%= k.skill_name === a.name ? 'selected' : '' %>><%= a.name %></option><% }) %></select></td>
+          <td><input type="number" name="proficiency_level" min="1" max="5" value="<%= k.proficiency_level %>"></td>
+          <td><input type="number" name="years_of_experience" min="0" step="any" value="<%= num(k.years_of_experience) %>"></td>
+        </tr>
+        <% }) %>
+      </table>
+    </div>
+    <div class="box">
+      <h2>Completed Courses</h2>
+      <table class="inner">
+        <tr><th>Course</th><th>Semester</th><th>Grade</th></tr>
+        <% [...courses, { course_code: '', semester: '', grade: '' }].forEach(c => { %>
+        <tr>
+          <td><select name="course_code"><option value=""></option>
+            <% allCourses.forEach(a => { %><option <%= c.course_code === a.course_code ? 'selected' : '' %>><%= a.course_code %></option><% }) %></select></td>
+          <td><input name="semester" value="<%= c.semester %>"></td>
+          <td><input name="grade" value="<%= c.grade %>"></td>
+        </tr>
+        <% }) %>
+      </table>
+    </div>
+  </div>
+</form>
+</main>
+</body>
+</html>

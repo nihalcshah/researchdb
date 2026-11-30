@@ -1,0 +1,31 @@
+<%- include('../top') %>
+<div class="cols wide-left">
+  <div class="box tall">
+    <h2>Top Matches</h2>
+    <table>
+      <tr><th>Opening</th><th>Project - Lab</th><th>Hrs/wk</th><th>Deadline</th><th></th></tr>
+      <% matches.forEach(m => { %>
+      <tr>
+        <td><%= m.o.opening_title %></td>
+        <td><%= m.o.project_title %> - <%= m.o.lab_name %></td>
+        <td><%= num(m.o.hours_per_week) %></td>
+        <td><%= day(m.o.application_deadline) %></td>
+        <td><a class="button" href="<%= base %>/openings/<%= m.opening_id %>">View</a></td>
+      </tr>
+      <% }) %>
+    </table>
+  </div>
+  <div>
+    <div class="box thin">
+      <h3>My applications</h3>
+      <div class="tiles">
+        <div><b><%= counts.active %></b><span>Active</span></div>
+        <div><b><%= counts.interview %></b><span>Interview</span></div>
+        <div><b><%= counts.accepted %></b><span>Accepted</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+</body>
+</html>

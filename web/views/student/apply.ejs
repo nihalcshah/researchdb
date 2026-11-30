@@ -1,0 +1,15 @@
+<%- include('../top') %>
+<form method="post" class="narrow">
+  <div class="box">
+    <h2>Apply: <%= o.opening_title %></h2>
+    <p><%= o.description %> - <%= o.lab_name %> - <%= o.leads %></p>
+    <p>From Profile:</p>
+    <p><%= s.name %>, <%= p.majors || '' %>, <%= p.minors || '' %>, <%= s.academic_year %>, <%= p.skills || '' %>, <%= p.courses || '' %>, <%= num(s.weekly_available_hours) %> hrs/wk</p>
+    <label>Statement of Interest
+      <textarea name="statement_of_interest" rows="5"></textarea></label>
+  </div>
+  <div class="right"><button>Submit Application</button></div>
+</form>
+</main>
+</body>
+</html>
