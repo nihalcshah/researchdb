@@ -2,18 +2,21 @@
 <div class="cols wide-left">
   <div class="box tall">
     <h2>Top Matches</h2>
+    <% if (!matches.length) { %><p>No openings are currently accepting applications.</p><% } else { %>
     <table>
-      <tr><th>Opening</th><th>Project - Lab</th><th>Hrs/wk</th><th>Deadline</th><th></th></tr>
+      <tr><th>Opening</th><th>Project - Lab</th><th>Hrs/wk</th><th>Deadline</th><th>Qualifications</th><th></th></tr>
       <% matches.forEach(m => { %>
       <tr>
-        <td><%= m.o.opening_title %></td>
-        <td><%= m.o.project_title %> - <%= m.o.lab_name %></td>
-        <td><%= num(m.o.hours_per_week) %></td>
-        <td><%= day(m.o.application_deadline) %></td>
+        <td><%= m.opening_title %></td>
+        <td><%= m.project_title %> - <%= m.lab_name %></td>
+        <td><%= num(m.hours_per_week) %></td>
+        <td><%= day(m.application_deadline) %></td>
+        <td><%- include('../match', { match: m }) %></td>
         <td><a class="button" href="<%= base %>/openings/<%= m.opening_id %>">View</a></td>
       </tr>
       <% }) %>
     </table>
+    <% } %>
   </div>
   <div>
     <div class="box thin">

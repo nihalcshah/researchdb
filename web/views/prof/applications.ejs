@@ -1,20 +1,23 @@
 <%- include('../top') %>
-<h2>Applications</h2>
+<h2><%= opening ? `Applications for ${opening.opening_title}` : 'Applications' %></h2>
+<% if (opening) { %><p><a href="<%= base %>/applications">All Applications</a></p><% } %>
 <div class="box tall">
+  <% if (!rows.length) { %><p>No applications to review.</p><% } else { %>
   <table>
-    <tr><th>Student</th><th>Major - Year</th><th>Match</th><th>Missing</th><th>Statement of Interest</th><th>Applied</th><th>Status</th></tr>
+    <tr><th>Student</th><th>Opening</th><th>Qualifications</th><th>Statement of Interest</th><th>Applied</th><th>Status</th></tr>
     <% rows.forEach(r => { %>
     <tr>
-      <td><%= r.name %></td>
-      <td><%= r.majors || '' %> - <%= r.academic_year %></td>
-      <td><%= pct(r.match_percent) %></td>
-      <td><%= r.missing %></td>
-      <td><%= r.statement_of_interest %></td>
+      <td><%= r.name %><br><%= [r.majors, r.academic_year].filter(Boolean).join(' - ') %></td>
+      <td><%= r.opening_title %></td>
+      <td><%- include('../match', { match: r }) %></td>
+      <td class="statement"><%= r.statement_of_interest %></td>
       <td><%= day(r.applied_at) %></td>
       <td>
-        <form method="post" action="<%= base %>/applications/<%= r.application_id %>" class="inline">
-          <select name="status">
-            <% statuses.forEach(s => { %><option <%= r.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+        <form method="post" action="<%= base %>/applications/<%= r.application_id %><%= openingId ? `?opening=${openingId}` : '' %>" class="inline">
+          <select name="status" aria-label="Application status for <%= r.name %>" required>
+            <% Object.entries(statusLabels).forEach(([status, label]) => { %>
+              <option value="<%= status %>" <%= r.status === status ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
           </select>
           <button>Save</button>
         </form>
@@ -22,6 +25,7 @@
     </tr>
     <% }) %>
   </table>
+  <% } %>
 </div>
 </main>
 </body>

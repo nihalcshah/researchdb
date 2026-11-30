@@ -3,8 +3,8 @@
   <div>
     <div class="tiles four">
       <div><b><%= stats.active_projects %></b><span>Active projects</span></div>
-      <div><b><%= stats.open_openings %></b><span>Open openings</span></div>
-      <div><b><%= stats.applications %></b><span>Applications</span></div>
+      <div><b><%= stats.open_openings %></b><span>Accepting applications</span></div>
+      <div><b><%= stats.applications %></b><span><a href="<%= base %>/applications">Applications</a></span></div>
       <div><b><%= stats.not_reviewed %></b><span>Not yet reviewed</span></div>
     </div>
     <div class="box tall">
@@ -15,7 +15,7 @@
         <tr>
           <td><a href="<%= base %>/projects?project=<%= o.project_id %>&opening=<%= o.opening_id %>"><%= o.opening_title %></a></td>
           <td><%= o.project_title %></td>
-          <td><%= o.opening_status %></td>
+          <td><%= o.availability_label %></td>
           <td><%= o.no_of_positions %></td>
           <td><a href="<%= base %>/applications?opening=<%= o.opening_id %>"><%= o.apps %></a></td>
           <td><%= day(o.application_deadline) %></td>

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 const { PGlite } = await import(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const db = new PGlite();
 const checks = [];
+const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const run = sql => db.exec(sql);
 const query = async sql => (await db.query(sql)).rows;
 async function rejected(name, sql, code) {
@@ -16,9 +17,11 @@ async function rejected(name, sql, code) {
 }
 try {
  await run('CREATE ROLE anon; CREATE ROLE authenticated;');
- await run(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
- await run(readFileSync(new URL('./seed.sql',import.meta.url),'utf8'));
- const demos=await run(readFileSync(new URL('./demo.sql',import.meta.url),'utf8'));
+ await run(read('schema.sql'));
+ await run(read('seed.sql'));
+ await run(read('matching.sql'));
+ const demoSql = read('demo.sql');
+ const demos=await run(demoSql);
  const matches=demos[0].rows;
  assert.equal(matches.length,6);
  assert.equal(matches.find(r=>r.student_pid==='demo-alex' && r.opening_id===1).match_percent,'100.0');
@@ -61,7 +64,7 @@ try {
  }
  // Edge case: no criteria yields NULL score, not a misleading 100%.
  await run("INSERT INTO researchdb.research_opening(opening_title,description,opening_status,work_mode,no_of_positions,hours_per_week,application_deadline,project_id) VALUES ('No criteria demo','Temporary test','open','Remote',1,1,'2027-12-01',1)");
- const edge=(await run(readFileSync(new URL('./demo.sql',import.meta.url),'utf8')))[0].rows.filter(r=>r.opening_title==='No criteria demo');
+ const edge=(await run(demoSql))[0].rows.filter(r=>r.opening_title==='No criteria demo');
  assert.equal(edge.length,3); assert.ok(edge.every(r=>r.match_percent===null && r.total_criteria===0));
  checks.push({name:'no criteria returns NULL score',result:'passed'});
  const output={verified_at:new Date().toISOString(),engine:await query('SELECT version()'),

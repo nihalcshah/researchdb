@@ -1,6 +1,6 @@
 # ResearchDB
 
-CS 4604 ResearchDB project: connecting students with research opportunities through qualification matching. This repository contains the PostgreSQL database starter and fictional demonstration data. No frontend or application login is implemented.
+CS 4604 ResearchDB project: connecting students with research opportunities through qualification matching. The local web app uses fictional demonstration data in an in-memory PostgreSQL database.
 
 The 20-table model follows the team's [October 14 conceptual, logical and UI design](https://docs.google.com/document/d/1ptS_BqpIkknxUFzZzJ0NLN1kRrV9Lx5jMS_y6OQlyro/edit).
 
@@ -21,14 +21,15 @@ The lockfile pins PGlite 0.2.15, an in-memory PostgreSQL/WASM runtime. Tests nev
 | --- | --- |
 | `schema.sql` | 20 tables, PKs/FKs, checks, indexes and default-deny RLS |
 | `seed.sql` | Fictional students, professor, lab, project, openings, requirements and application |
-| `demo.sql` | Qualification coverage/eligibility, applicant review and RLS summary |
+| `matching.sql` | Session-local qualification matching and opening availability functions with a reference date parameter |
+| `demo.sql` | Fixed-date matching example, applicant review and RLS summary using the fictional fixtures |
 | `verify.mjs` | Local integrity, demo-result and permission checks |
 | `hosted_checks.sql` | Assertions designed for the existing fictional hosted demo dataset |
 | `*-verification.json`, `verification-results.json` | Recorded verification evidence, not deployment configuration |
 
 ## Initial scripts, not a migration workflow
 
-The schema and seed were already applied to the dedicated hosted demo database. **Do not rerun them there.** They deliberately fail on existing objects/duplicate records rather than overwrite data. For a separate fresh administrator-owned database, apply `schema.sql`, then `seed.sql`, then run `demo.sql`.
+The schema and seed were already applied to the dedicated hosted demo database. **Do not rerun them there.** They deliberately fail on existing objects/duplicate records rather than overwrite data. For a separate fresh administrator-owned database, apply `schema.sql` and `seed.sql`, then run `matching.sql` and `demo.sql` in the same SQL session. The matching functions are temporary and disappear when the session ends.
 
 `hosted_checks.sql` assumes the unchanged fictional seed dataset and its generated IDs. It is not a general-purpose production test suite. Its invalid writes are caught in subtransactions without retaining valid row changes.
 
@@ -46,7 +47,7 @@ These are implemented starting points, **not decisions approved by the team**. I
 | Availability | Compared separately for each opening, without deducting other commitments. Decide whether it should be a hard gate or preference. |
 | No criteria | Score is NULL; eligibility still follows hours. Preferred-only openings have no qualification eligibility gate. |
 | Other ranking signals | Interests, experience years, grade weighting and recruiting status are not used. This is a SQL demo, not the complete matching product. |
-| Date and active records | Only open openings under active projects, deadline inclusive of fixed November 2, 2026. Keep a fixed date for repeatability; live queries need a date parameter/current date. |
+| Date and active records | Matching includes open openings under active projects through the deadline date. The live app passes PostgreSQL's `CURRENT_DATE`, and the demo passes November 2, 2026 for repeatable results. |
 | Applications | One row per student/opening forever, including withdrawal/rejection. Reapplication and history await discussion. |
 | Course retakes | Submitted `(student_pid, course_code)` key means one retained result per course. Latest/best result policy and multiple attempts are unresolved. |
 | Status vocabularies | Provisional CHECK constraints, not transition rules. No enforcement of application deadlines, capacity, actor permissions or acceptance concurrency. |
