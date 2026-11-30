@@ -105,8 +105,17 @@ BEGIN
   EXECUTE format('GRANT researchdb_application_writer TO %I WITH SET TRUE', current_user);
 END;
 $$;
-GRANT USAGE ON SCHEMA auth, researchdb TO researchdb_application_writer;
-GRANT EXECUTE ON FUNCTION auth.uid() TO researchdb_application_writer;
+GRANT USAGE ON SCHEMA researchdb TO researchdb_application_writer;
+
+-- Supabase manages grants on auth. Give the writer access to the request's
+-- verified subject through a private helper with no caller-controlled inputs.
+CREATE FUNCTION researchdb.application_request_user_id()
+RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT auth.uid();
+$$;
+REVOKE ALL ON FUNCTION researchdb.application_request_user_id() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION researchdb.application_request_user_id() TO researchdb_application_writer;
+
 GRANT SELECT (auth_user_id, student_pid)
   ON researchdb.application_account TO researchdb_application_writer;
 GRANT SELECT (project_id, project_status), UPDATE (project_status)
@@ -118,7 +127,9 @@ GRANT INSERT (student_pid, opening_id, statement_of_interest),
   ON researchdb.application TO researchdb_application_writer;
 
 CREATE POLICY writer_account_read_self ON researchdb.application_account
-  FOR SELECT TO researchdb_application_writer USING (auth_user_id = (SELECT auth.uid()));
+  FOR SELECT TO researchdb_application_writer USING (
+    auth_user_id = (SELECT researchdb.application_request_user_id())
+  );
 CREATE POLICY writer_opening_read ON researchdb.research_opening
   FOR SELECT TO researchdb_application_writer USING (true);
 CREATE POLICY writer_project_read ON researchdb.research_project
@@ -148,7 +159,7 @@ DECLARE
 BEGIN
   SELECT account.student_pid INTO caller_student
   FROM researchdb.application_account account
-  WHERE account.auth_user_id = auth.uid();
+  WHERE account.auth_user_id = researchdb.application_request_user_id();
   IF caller_student IS NULL THEN
     RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'A linked student account is required.';
   END IF;
