@@ -120,8 +120,14 @@ student.get('/openings/:oid', async (req, res) => {
 });
 
 student.post('/openings/:oid', post(async (req, res) => {
-  await query(`INSERT INTO researchdb.application (statement_of_interest, student_pid, opening_id)
-    VALUES ($1, $2, $3)`, [req.body.statement_of_interest, req.student.student_pid, Number(req.params.oid)]);
+  const inserted = await query(`INSERT INTO researchdb.application (statement_of_interest, student_pid, opening_id)
+    SELECT $1, $2, o.opening_id
+    FROM researchdb.research_opening o
+    JOIN researchdb.research_project p ON p.project_id = o.project_id
+    WHERE o.opening_id = $3 AND o.opening_status = 'open' AND p.project_status = 'active'
+      AND o.application_deadline >= CURRENT_DATE
+    RETURNING application_id`, [req.body.statement_of_interest, req.student.student_pid, Number(req.params.oid)]);
+  if (!inserted.length) throw new Error('This opening is not accepting applications.');
   res.redirect(`${res.locals.base}/applications`);
 }));
 
@@ -332,7 +338,7 @@ prof.post('/openings/:oid/courses', post(async (req, res) => {
 prof.get('/applications', async (req, res) => {
   const reviewed = await demoApplicantReview(req.prof.professor_id);
   const extra = new Map((await query(`
-    SELECT a.application_id, a.student_pid, a.opening_id, s.academic_year,
+        SELECT a.application_id, a.student_pid, a.opening_id, a.statement_of_interest, s.academic_year,
       (SELECT string_agg(major, ', ') FROM researchdb.student_major m WHERE m.student_pid = a.student_pid) AS majors
     FROM researchdb.application a JOIN researchdb.student s ON s.student_pid = a.student_pid`))
     .map(r => [Number(r.application_id), r]));
@@ -362,7 +368,13 @@ prof.get('/applications', async (req, res) => {
 });
 
 prof.post('/applications/:aid', post(async (req, res) => {
-  await query('UPDATE researchdb.application SET status = $2 WHERE application_id = $1', [Number(req.params.aid), req.body.status]);
+  const updated = await query(`UPDATE researchdb.application SET status = $2
+    WHERE application_id = $1 AND opening_id IN (
+      SELECT o.opening_id FROM researchdb.research_opening o
+      JOIN researchdb.project_lead pl ON pl.project_id = o.project_id
+      WHERE pl.professor_id = $3)
+    RETURNING application_id`, [Number(req.params.aid), req.body.status, req.prof.professor_id]);
+  if (!updated.length) throw new Error('You can only update applications for projects you lead.');
   res.redirect(req.get('Referer') || `${res.locals.base}/applications`);
 }));
 

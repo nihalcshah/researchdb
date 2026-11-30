@@ -2,13 +2,14 @@
 <h2>Applications</h2>
 <div class="box tall">
   <table>
-    <tr><th>Student</th><th>Major - Year</th><th>Match</th><th>Missing</th><th>Applied</th><th>Status</th></tr>
+    <tr><th>Student</th><th>Major - Year</th><th>Match</th><th>Missing</th><th>Statement of Interest</th><th>Applied</th><th>Status</th></tr>
     <% rows.forEach(r => { %>
     <tr>
       <td><%= r.name %></td>
       <td><%= r.majors || '' %> - <%= r.academic_year %></td>
       <td><%= pct(r.match_percent) %></td>
       <td><%= r.missing %></td>
+      <td><%= r.statement_of_interest %></td>
       <td><%= day(r.applied_at) %></td>
       <td>
         <form method="post" action="<%= base %>/applications/<%= r.application_id %>" class="inline">
