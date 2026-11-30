@@ -47,6 +47,8 @@ npm --prefix web run start:live
 
 The live workspace accepts email and password for provisioned Supabase Auth users. The browser SDK keeps the signed-in session across reloads, and Sign out ends the session in this browser. To use a hosted project, set the same environment variables to its project URL and publishable key after configuring its application schema and Data API.
 
+For email invitations and password resets, add the live app URL (for example, `http://localhost:3001/`) to the Supabase Auth redirect allowlist. Send new invitations with that destination, or use the live app URL as the Site URL when it is the default for the project. A user who already accepted an invitation can use **Reset password** on the login form to set their first password.
+
 Provision demo users via Supabase Auth, then link their UUIDs in `researchdb.application_account` through trusted SQL. Each link assigns exactly one student or professor record. `project_lead` determines which applicants a professor can see. The playthrough uses two separate accounts, a student submitting a new statement and the assigned professor opening the read-only applicant list.
 
 ## Hosted baseline and SQL demo
@@ -79,4 +81,4 @@ These are implemented starting points, **not decisions approved by the team**. I
 
 Obvious corrections retained from initial implementation: the design's student FK typo points to the actual `student_pid` key, duplicate applications are constrained as promised by the design, and referencing columns have supporting indexes.
 
-The baseline checks cover the demo rules. The local Supabase checks cover submission and read-only review, including who can see each application. Self-service signup, password recovery, and broader workflows remain future work.
+The baseline checks cover the demo rules. The local Supabase checks cover submission and read-only review, including who can see each application. Self-service signup and broader workflows remain future work.

@@ -20,13 +20,14 @@ test('the session adapter maps Supabase sign-in and sign-out', async () => {
     },
   });
   const users = [];
-  const unsubscribe = adapter.subscribe(userId => users.push(userId));
+  const unsubscribe = adapter.subscribe((userId, event) => users.push([userId, event]));
   assert.equal(await adapter.getSession(), null);
   session = { user: { id: 'student-id' }, access_token: 'session-token' };
   onChange('SIGNED_IN', session);
   assert.deepEqual(await adapter.getSession(), { userId: 'student-id', accessToken: 'session-token' });
+  onChange('PASSWORD_RECOVERY', session);
   onChange('SIGNED_OUT', null);
-  assert.deepEqual(users, ['student-id', null]);
+  assert.deepEqual(users, [['student-id', 'SIGNED_IN'], ['student-id', 'PASSWORD_RECOVERY'], [null, 'SIGNED_OUT']]);
   unsubscribe();
   assert.equal(unsubscribed, true);
 });
