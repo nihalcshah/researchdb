@@ -99,7 +99,12 @@ GRANT SELECT ON api.viewer, api.openings, api.my_applications, api.project_appli
 -- Only this private function's owner can insert. That role remains subject to
 -- RLS and is separate from the table owner and from application login roles.
 CREATE ROLE researchdb_application_writer NOLOGIN;
-GRANT researchdb_application_writer TO CURRENT_USER WITH SET TRUE;
+-- Pass a concrete role name to the Supabase PostgreSQL role hooks.
+DO $$
+BEGIN
+  EXECUTE format('GRANT researchdb_application_writer TO %I WITH SET TRUE', current_user);
+END;
+$$;
 GRANT USAGE ON SCHEMA auth, researchdb TO researchdb_application_writer;
 GRANT EXECUTE ON FUNCTION auth.uid() TO researchdb_application_writer;
 GRANT SELECT (auth_user_id, student_pid)
