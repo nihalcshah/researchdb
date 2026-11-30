@@ -7,8 +7,8 @@ export function createApplicationSession(auth) {
       return session ? { userId: session.user.id, accessToken: session.access_token } : null;
     },
     subscribe(callback) {
-      const { data: { subscription } } = auth.onAuthStateChange((_event, session) => {
-        callback(session?.user.id ?? null);
+      const { data: { subscription } } = auth.onAuthStateChange((event, session) => {
+        callback(session?.user.id ?? null, event);
       });
       return () => subscription.unsubscribe();
     },

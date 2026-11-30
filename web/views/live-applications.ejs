@@ -19,6 +19,12 @@
       <label>Email <input name="email" type="email" autocomplete="username" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Log in</button>
+      <button type="submit" id="reset-password" formnovalidate>Reset password</button>
+    </form>
+    <form id="set-password" class="box thin" method="post" hidden>
+      <h2>Set your password</h2>
+      <label>New password <input name="password" type="password" autocomplete="new-password" required></label>
+      <button type="submit">Save password</button>
     </form>
     <section id="student-applications" hidden>
       <form id="application-form" class="box thin" hidden>

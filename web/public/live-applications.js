@@ -6,6 +6,9 @@ const status = document.querySelector('#workspace-status');
 const error = document.querySelector('#workspace-error');
 const signIn = document.querySelector('#sign-in');
 const signInButton = signIn.querySelector('button');
+const resetPassword = document.querySelector('#reset-password');
+const setPassword = document.querySelector('#set-password');
+const savePassword = setPassword.querySelector('button');
 const signOut = document.querySelector('#sign-out');
 const student = document.querySelector('#student-applications');
 const professor = document.querySelector('#professor-applications');
@@ -149,26 +152,52 @@ form.addEventListener('submit', async event => {
   }
 });
 
+const linkParams = new URLSearchParams(window.location.hash.slice(1));
+const linkType = linkParams.get('type');
+let settingPassword = linkParams.has('access_token') && ['invite', 'recovery'].includes(linkType);
 const { auth } = window.supabase.createClient(workspace.dataset.supabaseUrl, workspace.dataset.publishableKey);
 const applicationSession = createApplicationSession(auth);
 let signedInUser;
 
 signIn.addEventListener('submit', async event => {
   event.preventDefault();
+  const email = signIn.elements.namedItem('email');
+  if (!email.reportValidity()) return;
   showError();
-  const fields = new FormData(signIn);
   signInButton.disabled = true;
+  resetPassword.disabled = true;
   try {
-    const { error } = await auth.signInWithPassword({
-      email: fields.get('email').trim(),
-      password: fields.get('password'),
-    });
+    const address = email.value.trim();
+    const resetting = event.submitter === resetPassword;
+    const { error } = resetting
+      ? await auth.resetPasswordForEmail(address, { redirectTo: new URL('/', window.location.href).href })
+      : await auth.signInWithPassword({ email: address, password: new FormData(signIn).get('password') });
     if (error) throw error;
-    signIn.reset();
+    if (resetting) status.textContent = 'If you have an account, check your email for a password reset link.';
+    else signIn.reset();
   } catch (problem) {
     showError(problem.message);
   } finally {
     signInButton.disabled = false;
+    resetPassword.disabled = false;
+  }
+});
+
+setPassword.addEventListener('submit', async event => {
+  event.preventDefault();
+  showError();
+  savePassword.disabled = true;
+  try {
+    const { error } = await auth.updateUser({ password: new FormData(setPassword).get('password') });
+    if (error) throw error;
+    settingPassword = false;
+    setPassword.reset();
+    setPassword.hidden = true;
+    await loadWorkspace('Password saved.');
+  } catch (problem) {
+    showError(problem.message);
+  } finally {
+    savePassword.disabled = false;
   }
 });
 
@@ -185,11 +214,22 @@ signOut.addEventListener('click', async () => {
   }
 });
 
-applicationSession.subscribe(userId => {
-  if (userId === signedInUser) return;
+applicationSession.subscribe((userId, event) => {
+  const recovering = event === 'PASSWORD_RECOVERY';
+  if (userId === signedInUser && !recovering) return;
   signedInUser = userId;
+  settingPassword = userId !== null && (settingPassword || recovering);
   signIn.hidden = userId !== null;
   signOut.hidden = userId === null;
+  setPassword.hidden = !settingPassword;
+  if (settingPassword) {
+    currentView?.controller.abort();
+    student.hidden = true;
+    professor.hidden = true;
+    status.textContent = '';
+    showError();
+    return;
+  }
   // Read the session after Supabase finishes delivering the auth event.
   setTimeout(() => { void loadWorkspace(); }, 0);
 });

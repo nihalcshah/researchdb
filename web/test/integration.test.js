@@ -73,6 +73,8 @@ test('the live workspace serves only the signed-in application flow', async () =
   assert.equal(page.headers.get('cache-control'), 'no-store');
   assert.match(page.html, /data-publishable-key="sb_publishable_example"/);
   assert.match(page.html, /id="sign-in"/);
+  assert.match(page.html, /id="reset-password"/);
+  assert.match(page.html, /id="set-password"[^>]*hidden/);
   assert.equal((await request('/vendor/supabase.js', { httpServer })).status, 200);
   assert.match(page.html, /id="student-applications" hidden/);
   assert.match(page.html, /id="professor-applications" hidden/);
