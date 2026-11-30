@@ -5,6 +5,7 @@ import { Duplex } from 'node:stream';
 import { after, beforeEach, test } from 'node:test';
 import { app } from '../server.js';
 import { db, query } from '../db.js';
+import { createLiveApp } from '../live-server.js';
 
 const server = createServer(app);
 const alex = '/student/demo-alex';
@@ -18,7 +19,7 @@ const seed = readFileSync(new URL('../../seed.sql', import.meta.url), 'utf8');
 let dates;
 
 // Send real HTTP messages through the Node parser and Express without binding a port.
-function request(path, { method = 'GET', form, headers = {} } = {}) {
+function request(path, { method = 'GET', form, headers = {}, httpServer = server } = {}) {
   const chunks = [];
   const socket = new Duplex({
     read() {},
@@ -57,11 +58,24 @@ function request(path, { method = 'GET', form, headers = {} } = {}) {
       socket.destroy();
       resolve({ status: Number(statusLine.split(' ')[1]), headers: responseHeaders, html: raw.slice(endOfHeaders + 4) });
     });
-    server.emit('connection', socket);
+    httpServer.emit('connection', socket);
     const headersText = Object.entries(fields).map(([name, value]) => `${name}: ${value}\r\n`).join('');
     socket.push(`${method} ${path} HTTP/1.1\r\n${headersText}\r\n${body}`);
   });
 }
+
+test('the live workspace serves only the signed-in application flow', async () => {
+  const config = { supabaseUrl: 'https://researchdb.example.invalid', publishableKey: 'sb_publishable_example' };
+  assert.throws(() => createLiveApp({ ...config, publishableKey: 'sb_secret_example' }), /publishable/);
+  const httpServer = createServer(createLiveApp(config));
+  const page = await request('/', { httpServer });
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.match(page.html, /data-publishable-key="sb_publishable_example"/);
+  assert.match(page.html, /id="student-applications" hidden/);
+  assert.match(page.html, /id="professor-applications" hidden/);
+  assert.equal((await request(alex, { httpServer })).status, 404);
+});
 
 const post = (path, form, headers) => request(path, { method: 'POST', form, headers });
 const listing = (path, fields) => request(path + '?' + new URLSearchParams(fields));

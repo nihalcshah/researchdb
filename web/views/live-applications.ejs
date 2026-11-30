@@ -5,12 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Applications | ResearchMatch</title>
   <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/live-applications.js"></script>
 </head>
 <body>
   <header class="bar"><a class="brand" href="/">ResearchMatch</a></header>
   <main class="narrow" data-supabase-url="<%= supabaseUrl %>" data-publishable-key="<%= publishableKey %>">
     <h1>Applications</h1>
-    <p role="status">Sign in to view applications. Sign-in integration is pending.</p>
+    <p id="workspace-status" role="status">Checking your session…</p>
+    <p id="workspace-error" class="error" role="alert" hidden></p>
+    <section id="student-applications" hidden>
+      <form id="application-form" class="box thin" hidden>
+        <h2>Apply to an opening</h2>
+        <label>Research opening <select id="application-opening" name="opening" required></select></label>
+        <p id="opening-details"></p>
+        <p id="opening-description"></p>
+        <label>Statement of interest <textarea name="statement" rows="5" required></textarea></label>
+        <button type="submit">Submit application</button>
+      </form>
+      <p id="openings-empty" hidden>No openings are available to apply to.</p>
+      <h2>My applications</h2>
+      <div id="student-application-list"></div>
+    </section>
+    <section id="professor-applications" hidden>
+      <h2>Applications to your projects</h2>
+      <div id="professor-application-list"></div>
+    </section>
   </main>
 </body>
 </html>
