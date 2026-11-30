@@ -9,8 +9,9 @@
   <script type="module" src="/live-applications.js"></script>
 </head>
 <body>
-  <header class="bar"><a class="brand" href="/">ResearchMatch</a><button id="sign-out" type="button" hidden>Sign out</button></header>
-  <main class="narrow" data-supabase-url="<%= supabaseUrl %>" data-publishable-key="<%= publishableKey %>">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="bar"><div class="masthead"><a class="brand" href="/">ResearchMatch</a><button id="sign-out" type="button" hidden>Sign out</button></div></header>
+  <main id="main" tabindex="-1" class="narrow-page" data-supabase-url="<%= supabaseUrl %>" data-publishable-key="<%= publishableKey %>">
     <h1>Applications</h1>
     <p id="workspace-status" role="status">Checking your session…</p>
     <p id="workspace-error" class="error" role="alert" hidden></p>
@@ -19,7 +20,7 @@
       <label>Email <input name="email" type="email" autocomplete="username" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Log in</button>
-      <button type="submit" id="reset-password" formnovalidate>Reset password</button>
+      <button class="secondary" type="submit" id="reset-password" formnovalidate>Reset password</button>
     </form>
     <form id="set-password" class="box thin" method="post" hidden>
       <h2>Set your password</h2>

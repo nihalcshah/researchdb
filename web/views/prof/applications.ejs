@@ -1,5 +1,4 @@
-<%- include('../top') %>
-<h2><%= opening ? `Applications for ${opening.opening_title}` : 'Applications' %></h2>
+<%- include('../top', { pageTitle: opening ? `Applications for ${opening.opening_title}` : 'Applications' }) %>
 <% if (opening) { %><p><a href="<%= base %>/applications">All Applications</a></p><% } %>
 <div class="box tall">
   <% if (!rows.length) { %><p>No applications to review.</p><% } else { %>

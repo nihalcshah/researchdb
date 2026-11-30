@@ -1,5 +1,6 @@
-<%- include('top') %>
-<div class="cols">
+<%- include('top', { pageTitle: 'Research directory' }) %>
+<p class="intro">Choose a demo profile to open its research workspace.</p>
+<div class="directory">
   <div class="box">
     <h2>Students</h2>
     <% students.forEach(s => { %><p><a href="/student/<%= encodeURIComponent(s.student_pid) %>"><%= s.name %></a></p><% }) %>

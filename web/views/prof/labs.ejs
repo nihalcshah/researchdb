@@ -1,4 +1,4 @@
-<%- include('../top') %>
+<%- include('../top', { pageTitle: 'My labs' }) %>
 <p><a class="button" href="<%= base %>/labs/new">New Lab</a></p>
 <% if (!labs.length) { %><p>You do not manage any labs.</p><% } %>
 <% labs.forEach(lab => { %>

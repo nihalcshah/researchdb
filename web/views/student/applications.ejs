@@ -1,6 +1,5 @@
-<%- include('../top') %>
+<%- include('../top', { pageTitle: 'My applications', narrowPage: true }) %>
 <div class="narrow">
-  <h2>My Applications</h2>
   <% if (submitted) { %>
     <p role="status">Application submitted for <strong><%= submitted.opening_title %></strong>.</p>
   <% } %>
@@ -24,10 +23,10 @@
   <% Object.entries(groups).forEach(([group, applications]) => { %>
     <% if (applications.length) { %>
     <section class="application-group">
-      <h3><%= group %> applications</h3>
+      <h2><%= group %> applications</h2>
       <% applications.forEach(a => { %>
         <article class="box card">
-          <h4><% if (a.available) { %><a href="<%= base %>/openings/<%= a.opening_id %>"><%= a.opening_title %></a><% } else { %><%= a.opening_title %><% } %></h4>
+          <h3><% if (a.available) { %><a href="<%= base %>/openings/<%= a.opening_id %>"><%= a.opening_title %></a><% } else { %><%= a.opening_title %><% } %></h3>
           <p><strong>Project:</strong> <%= a.project_title %> · <strong>Professors:</strong> <%= a.leads.join(', ') || 'None listed' %></p>
           <p><strong>Submitted:</strong> <time datetime="<%= iso(a.applied_at) %>"><%= day(a.applied_at) %></time></p>
           <p>Status: <strong><%= statusLabels[a.status] %></strong></p>

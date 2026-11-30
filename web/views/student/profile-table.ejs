@@ -2,7 +2,7 @@
   <h2><%= heading %></h2>
   <table class="inner">
     <thead>
-      <tr><th><%= label %></th><% fields.forEach(field => { %><th><%= field.label %></th><% }) %><th></th></tr>
+      <tr><th><%= label %></th><% fields.forEach(field => { %><th><%= field.label %></th><% }) %><th><span class="visually-hidden">Row actions</span></th></tr>
     </thead>
     <tbody>
       <% [...rows, {}].forEach(row => { %>

@@ -2,28 +2,6 @@
 <% if (match.qualifications.length) { %>
 <details<%= expanded ? ' open' : '' %>>
   <summary>Qualification breakdown</summary>
-  <% requirementTypes.forEach(type => { %>
-    <% const items = match.qualifications.filter(item => item.type === type); %>
-    <h4><%= type %> qualifications</h4>
-    <% if (!items.length) { %><p>None</p><% } else { %>
-      <ul>
-        <% items.forEach(item => { %>
-          <li><strong><%= item.criterion %></strong> (<%= item.kind %>) — <%= item.met ? 'Satisfied' : 'Missing' %>
-            <% if (item.kind === 'skill') { %>
-              <div>Minimum proficiency <%= item.minimum %>/5.
-                <% if (item.proficiency === null) { %>
-                  No proficiency on your profile.
-                <% } else { %>
-                  Your proficiency <%= item.proficiency %>/5 · <%= num(item.experience) %> years of experience.
-                <% } %>
-              </div>
-            <% } else if (item.met && (item.semester || item.grade)) { %>
-              <div><%= [item.semester, item.grade && `Grade ${item.grade}`].filter(Boolean).join(' · ') %></div>
-            <% } %>
-          </li>
-        <% }) %>
-      </ul>
-    <% } %>
-  <% }) %>
+  <%- include('criteria', { match }) %>
 </details>
 <% } %>
