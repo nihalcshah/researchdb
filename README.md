@@ -76,10 +76,10 @@ npm --prefix web test
 supabase test db --local
 ```
 
-- The root suite checks schema constraints, qualification scores, and baseline database permissions in PGlite. It writes a Git-ignored report to `verification-results.json`.
+- The root suite checks schema constraints, qualification scores, and baseline database permissions in PGlite. It writes its results to `verification-results.json`, replacing the recorded report.
 - The web suite checks screens and internal links, forms, scope restrictions, and the complete demo workflow from posting an opening to reviewing an application. It checks the live server and uses mocks for the browser’s Auth and Data API adapters.
 - The pgTAP suite requires the local Supabase stack. It checks persistence, role scope, unauthorized access, duplicate submissions, and deadlines. Its test writes are rolled back.
-- `hosted_checks.sql` preserves the original baseline SQL checks, which assume the fictional fixture IDs and baseline permissions.
+- `hosted_checks.sql` contains the original baseline SQL checks, which assume the fictional fixture IDs and baseline permissions. `hosted-verification.json` records their earlier hosted run.
 
 ## Known limitations
 

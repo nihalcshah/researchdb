@@ -5,7 +5,6 @@ node_modules/
 .env.*
 !.env.example
 *.log
-/verification-results.json
 # Local academic assistance records
 ACTUAL_AI_ASSISTANCE_DRAFT.md
 HYPOTHETICAL_PROMPT_EXAMPLES.md
