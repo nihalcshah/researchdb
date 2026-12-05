@@ -1,3 +1,5 @@
+// Tests the browser session and Data API adapters with local mocks.
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applicationApi } from '../public/application-api.js';

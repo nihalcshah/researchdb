@@ -9,10 +9,12 @@ await db.exec(read('schema.sql'));
 await db.exec(read('seed.sql'));
 await db.exec(read('matching.sql'));
 
+// Return rows from a parameterized query on the demo database.
 export async function query(sql, params = []) {
   return (await db.query(sql, params)).rows;
 }
 
+// List current matches for projects led by this professor, highest scores first.
 export function professorMatches(professorId) {
   return query(`
     SELECT m.student_pid, m.name, m.eligible, m.match_percent
@@ -23,7 +25,8 @@ export function professorMatches(professorId) {
     ORDER BY m.match_percent DESC NULLS LAST, m.opening_id, m.student_pid`, [professorId]);
 }
 
-// Keep the score and the opening details in the same database snapshot.
+// Return scores and catalog details from one query. A direct opening lookup also
+// returns unavailable openings so the route can explain why applications are closed.
 export function studentMatches(studentId, openingId = null) {
   return query(`
     SELECT m.*, o.description, o.no_of_positions, o.application_deadline, o.hours_per_week, o.work_mode,
@@ -41,6 +44,7 @@ export function studentMatches(studentId, openingId = null) {
     ORDER BY m.opening_id`, [studentId, openingId]);
 }
 
+// Keep historical applications visible even when an opening stops accepting submissions.
 export function studentApplications(studentId) {
   return query(`
     SELECT a.application_id, a.status, a.applied_at, o.opening_id, o.opening_title, p.project_title,
@@ -53,6 +57,7 @@ export function studentApplications(studentId) {
     WHERE a.student_pid = $1 ORDER BY a.applied_at DESC, a.application_id DESC`, [studentId]);
 }
 
+// Restrict the review to led projects and include matches for past openings.
 export function applicantReview(professorId, openingId) {
   return query(`
     SELECT a.application_id, o.opening_title, a.status, a.applied_at, a.statement_of_interest,

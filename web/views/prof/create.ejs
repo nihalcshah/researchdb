@@ -1,5 +1,6 @@
+<%# Wraps the shared lab, project, or opening fields in a creation form. -%>
 <%- include('../top', { pageTitle: `New ${recordType}`, narrowPage: true }) %>
-<div class="box narrow">
+<div class="box">
   <% if (typeof prerequisite !== 'undefined' && prerequisite) { %>
     <p><%= prerequisite.message %></p>
     <p><a class="button" href="<%= base + prerequisite.path %>"><%= prerequisite.label %></a></p>

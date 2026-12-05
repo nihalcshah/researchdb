@@ -1,5 +1,5 @@
--- Fictional demonstration data only. Not scraped from university sites.
--- Run once after schema.sql in a new project; duplicates fail rather than overwrite.
+-- Seeds fictional identities, qualifications, and openings for the demo and local tests.
+-- Load once after the baseline schema into an empty database.
 BEGIN;
 INSERT INTO researchdb.student VALUES
  ('demo-alex','Alex Demo','alex@example.invalid','Junior',15,'Fictional Python coursework'),
@@ -18,6 +18,7 @@ INSERT INTO researchdb.research_opening(opening_title,description,opening_status
  SELECT 'Demo Python Research Assistant','Fictional position','open','Hybrid',2,10,DATE '2027-12-01',project_id FROM researchdb.research_project WHERE project_title='Demo Qualification Matching';
 INSERT INTO researchdb.research_opening(opening_title,description,opening_status,work_mode,no_of_positions,hours_per_week,application_deadline,project_id)
  SELECT 'Demo SQL Research Assistant','Fictional position','open','Remote',1,8,DATE '2027-12-01',project_id FROM researchdb.research_project WHERE project_title='Demo Qualification Matching';
+-- Include students with different skill and course coverage so the scores vary.
 INSERT INTO researchdb.student_major VALUES ('demo-alex','Computer Science'),('demo-blair','Computer Science'),('demo-casey','Computer Science');
 INSERT INTO researchdb.student_minor VALUES ('demo-alex','Mathematics');
 INSERT INTO researchdb.student_interest VALUES ('demo-alex','AI',5),('demo-blair','AI',3),('demo-casey','Data Systems',5);
@@ -27,6 +28,7 @@ INSERT INTO researchdb.professor_specialization VALUES ('demo-prof-1','AI');
 INSERT INTO researchdb.lab_manager SELECT 'demo-prof-1',lab_id FROM researchdb.research_lab;
 INSERT INTO researchdb.project_lead SELECT 'demo-prof-1',project_id FROM researchdb.research_project;
 INSERT INTO researchdb.project_research_area SELECT project_id,'AI' FROM researchdb.research_project;
+-- Link criteria through the generated opening IDs using the fictional titles.
 INSERT INTO researchdb.required_skill SELECT opening_id,'Python','Required',3 FROM researchdb.research_opening WHERE opening_title='Demo Python Research Assistant';
 INSERT INTO researchdb.required_skill SELECT opening_id,'SQL','Preferred',3 FROM researchdb.research_opening WHERE opening_title='Demo Python Research Assistant';
 INSERT INTO researchdb.required_skill SELECT opening_id,'SQL','Required',4 FROM researchdb.research_opening WHERE opening_title='Demo SQL Research Assistant';

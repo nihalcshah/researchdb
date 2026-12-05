@@ -1,8 +1,5 @@
--- ResearchDB initial schema draft, based on the team's October 14 design.
--- Apply once to a NEW, dedicated project only. No existing objects are dropped.
--- Admin SQL demonstration only: no client access or Auth policies are granted.
--- BASELINE PLACEHOLDERS: product choices below await team discussion, not approval.
--- Comments document existing behavior; they do not change the submitted model.
+-- Creates the baseline research schema for local verification and the in-memory demo.
+-- Based on the team's October 14 design. Supabase migrations add signed-in access separately.
 BEGIN;
 CREATE SCHEMA researchdb;
 REVOKE ALL ON SCHEMA researchdb FROM PUBLIC;
@@ -36,6 +33,7 @@ CREATE TABLE researchdb.course (
 );
 -- BASELINE: generated bigint numeric IDs; natural student/professor/catalog keys
 -- remain text. Foreign-key deletes use default NO ACTION (no cascades).
+-- Labs contain projects, and projects publish openings.
 CREATE TABLE researchdb.research_lab (
  lab_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  name text NOT NULL, description text, location text NOT NULL,
@@ -72,6 +70,7 @@ CREATE TABLE researchdb.application (
  opening_id bigint NOT NULL REFERENCES researchdb.research_opening(opening_id),
  UNIQUE (student_pid, opening_id)
 );
+-- Profile lists use composite keys to prevent duplicate entries for a student.
 CREATE TABLE researchdb.student_major (
  student_pid text REFERENCES researchdb.student(student_pid), major text,
  PRIMARY KEY (student_pid,major)
@@ -102,6 +101,7 @@ CREATE TABLE researchdb.courses_completed (
  semester text NOT NULL, grade text NOT NULL,
  PRIMARY KEY (student_pid,course_code)
 );
+-- Link tables connect professors, labs, projects, and research areas.
 CREATE TABLE researchdb.professor_specialization (
  professor_id text REFERENCES researchdb.professor(professor_id),
  area_name text REFERENCES researchdb.research_area(area_name),
@@ -122,6 +122,7 @@ CREATE TABLE researchdb.project_research_area (
  area_name text REFERENCES researchdb.research_area(area_name),
  PRIMARY KEY (project_id,area_name)
 );
+-- Each opening records its own skill thresholds and required or preferred courses.
 CREATE TABLE researchdb.required_skill (
  opening_id bigint REFERENCES researchdb.research_opening(opening_id),
  skill_name text REFERENCES researchdb.skill(name),
@@ -150,9 +151,8 @@ CREATE INDEX ON researchdb.project_research_area(area_name);
 CREATE INDEX ON researchdb.required_skill(skill_name);
 CREATE INDEX ON researchdb.required_course(course_code);
 
--- Default deny: RLS on all 20 tables; no user policies until ownership/Auth is designed.
--- BASELINE: admin-only SQL starter, not application authorization. No auth.users
--- links exist; do not expose this schema/API until ownership policies are reviewed.
+-- Enable row-level security on all 20 baseline tables. Signed-in access is
+-- granted explicitly by policies in the application persistence migration.
 DO $$
 DECLARE t record; r text;
 BEGIN

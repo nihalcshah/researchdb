@@ -1,6 +1,10 @@
+// Serves the signed-in applications page, browser SDK, and static assets.
+
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 
+// Accept only a project origin and a browser-safe publishable key. The browser
+// talks to Supabase directly, and user sessions are scoped by database policies.
 export function createLiveApp({ supabaseUrl, publishableKey }) {
   let url;
   try {
@@ -24,6 +28,7 @@ export function createLiveApp({ supabaseUrl, publishableKey }) {
   const supabaseScript = fileURLToPath(new URL('./umd/supabase.js', import.meta.resolve('@supabase/supabase-js')));
   app.get('/vendor/supabase.js', (_req, res) => res.sendFile(supabaseScript));
   app.get('/', (req, res) => {
+    // Load the current public project configuration on each visit.
     res.set('Cache-Control', 'no-store');
     res.render('live-applications', { supabaseUrl: url.origin, publishableKey });
   });

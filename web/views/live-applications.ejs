@@ -1,3 +1,4 @@
+<%# Provides sign-in, password setup, and role-specific containers for the live workspace. -%>
 <!doctype html>
 <html lang="en">
 <head>
@@ -15,20 +16,20 @@
     <h1>Applications</h1>
     <p id="workspace-status" role="status">Checking your session…</p>
     <p id="workspace-error" class="error" role="alert" hidden></p>
-    <form id="sign-in" class="box thin" method="post" hidden>
+    <form id="sign-in" class="box" method="post" hidden>
       <h2>Log in</h2>
       <label>Email <input name="email" type="email" autocomplete="username" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Log in</button>
       <button class="secondary" type="submit" id="reset-password" formnovalidate>Reset password</button>
     </form>
-    <form id="set-password" class="box thin" method="post" hidden>
+    <form id="set-password" class="box" method="post" hidden>
       <h2>Set your password</h2>
       <label>New password <input name="password" type="password" autocomplete="new-password" required></label>
       <button type="submit">Save password</button>
     </form>
     <section id="student-applications" hidden>
-      <form id="application-form" class="box thin" hidden>
+      <form id="application-form" class="box" hidden>
         <h2>Apply to an opening</h2>
         <label>Research opening <select id="application-opening" name="opening" required></select></label>
         <p id="opening-details"></p>

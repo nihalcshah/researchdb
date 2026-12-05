@@ -1,3 +1,5 @@
+// Demo server for the student and professor workspaces backed by a fresh in-memory database.
+
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { db, query, professorMatches, applicantReview, studentApplications, studentMatches } from './db.js';
@@ -9,7 +11,8 @@ app.set('views', fileURLToPath(new URL('./views', import.meta.url)));
 app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))));
 app.use(express.urlencoded({ extended: false }));
 
-// ---------- helpers ----------
+// Shared view formatting, form validation, and error handling.
+// SQL date fields represent calendar dates. Format them in UTC to keep the same day.
 const day = d => (d ? new Date(d).toLocaleDateString('en-US', {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
 }) : '');
@@ -68,6 +71,7 @@ const hoursFilter = (value, label) => {
   return text === null ? null : numberField(text, label, { min: 0 });
 };
 
+// Scoped reads and writes use the same 404 when no matching record is visible.
 function requireRow(rows, label) {
   if (!rows.length) throw new InputError(`${label} not found.`, 404);
   return rows[0];
@@ -77,16 +81,14 @@ const openingAvailable = `pg_temp.opening_accepts_applications(
   o.opening_status, p.project_status, o.application_deadline, CURRENT_DATE
 )`;
 
-// ---------- choose a user ----------
-app.get('/', async (req, res) => {
+// The demo directory selects a fictional identity by URL. Supabase sign-in lives in live-server.js.
+app.get('/', async (_req, res) => {
   const students = await query('SELECT student_pid, name FROM researchdb.student ORDER BY name');
   const professors = await query('SELECT professor_id, name FROM researchdb.professor ORDER BY name');
   res.render('index', { students, professors });
 });
 
-// =====================================================================
-// Student
-// =====================================================================
+// Student workspace
 const student = express.Router({ mergeParams: true });
 app.use('/student/:pid', async (req, res, next) => {
   const [s] = await query('SELECT * FROM researchdb.student WHERE student_pid = $1', [req.params.pid]);
@@ -206,6 +208,7 @@ student.get('/applications', async (req, res) => {
 });
 
 // My Profile
+// Ignore blank template rows and catch duplicate catalog entries before the database write.
 function profileRows(body, fields, label) {
   const rows = formRows(body, fields, label).filter(([key]) => optionalText(key, label) !== null);
   if (new Set(rows.map(([key]) => key)).size !== rows.length) {
@@ -245,7 +248,7 @@ student.post('/profile', post(() => '/profile', async (req, res, b) => {
   const skills = profileRows(b, ['skill_name', 'years_of_experience', 'proficiency_level'], 'skill');
   const courses = profileRows(b, ['course_code', 'semester', 'grade'], 'completed course');
 
-  // Replace the profile and its related rows together so an invalid entry leaves the saved profile intact.
+  // Replace the profile and its related lists together. Invalid rows roll back the whole edit.
   await db.transaction(async tx => {
     await tx.query(`UPDATE researchdb.student SET name = $2, academic_year = $3, weekly_available_hours = $4,
       email = $5, previous_experience = $6 WHERE student_pid = $1`,
@@ -275,9 +278,7 @@ student.post('/profile', post(() => '/profile', async (req, res, b) => {
   res.redirect(303, `${res.locals.base}/profile`);
 }));
 
-// =====================================================================
-// Professor
-// =====================================================================
+// Professor workspace
 const prof = express.Router({ mergeParams: true });
 app.use('/prof/:id', async (req, res, next) => {
   const [p] = await query('SELECT * FROM researchdb.professor WHERE professor_id = $1', [req.params.id]);
@@ -324,11 +325,12 @@ prof.get('/', async (req, res) => {
   res.render('prof/dashboard', { tab: 'dashboard', stats, openings, suggested: [...suggested.values()] });
 });
 
-// My Labs
+// Lab management is scoped through the lab_manager relationship.
 const managedLabs = professorId => query(`SELECT l.* FROM researchdb.research_lab l
     JOIN researchdb.lab_manager lm ON lm.lab_id = l.lab_id
     WHERE lm.professor_id = $1 ORDER BY l.lab_id`, [professorId]);
 
+// Each form parser returns validated values in the order used by its SQL parameters.
 function labFields(body) {
   return [requiredText(body.name, 'a lab name'), requiredText(body.department_name, 'a department'),
     requiredText(body.location, 'a location'), optionalText(body.website, 'website'),
@@ -387,9 +389,12 @@ prof.get('/projects', async (req, res) => {
   // Opening links can select their project without depending on the order of the sidebar.
   const projectId = req.query.project === undefined ? null : recordId(req.query.project, 'Project');
   const openingId = req.query.opening === undefined ? null : recordId(req.query.opening, 'Opening');
-  const project = projectId ? projects.find(p => String(p.project_id) === projectId)
-    : openingId ? projects.find(p => p.openings.some(o => String(o.opening_id) === openingId))
-    : projects[0];
+  let project = projects[0];
+  if (projectId) {
+    project = projects.find(p => String(p.project_id) === projectId);
+  } else if (openingId) {
+    project = projects.find(p => p.openings.some(o => String(o.opening_id) === openingId));
+  }
   if (!project && (projectId || openingId)) throw new InputError(openingId ? 'Opening not found.' : 'Project not found.', 404);
   let leads = '', opening, skills = [], courses = [];
   if (project) {
@@ -514,6 +519,8 @@ prof.post('/openings/:oid', post(openingEditor, async (req, res, b) => {
   res.redirect(303, `${res.locals.base}/projects?project=${projectId}&opening=${openingId}`);
 }));
 
+// Check project leadership before reading an opening. Editors also lock the row
+// while replacing its requirements so concurrent edits cannot interleave.
 async function professorOpening(database, openingId, professorId, { lock = false } = {}) {
   const result = await database.query(`
     SELECT o.opening_title FROM researchdb.research_opening o
@@ -558,7 +565,7 @@ prof.post('/openings/:oid/courses', post(openingEditor, async (req, res, b) => {
   res.redirect(303, res.locals.base + openingEditor(req));
 }));
 
-// Application review is scoped to openings on the selected professor's projects.
+// application review is scoped to openings on the selected professor's projects.
 prof.get('/applications', async (req, res) => {
   const openingId = req.query.opening === undefined ? null : recordId(req.query.opening, 'Opening');
   const opening = openingId ? await professorOpening(db, openingId, req.prof.professor_id) : null;
@@ -585,7 +592,7 @@ prof.post('/applications/:aid', post(reviewPage, async (req, res, b) => {
   res.redirect(303, res.locals.base + reviewPage(req));
 }));
 
-// Find Students
+// finding students
 prof.get('/students', async (req, res) => {
   const f = {
     skill: optionalText(req.query.skill, 'skill'), course: optionalText(req.query.course, 'course'),
@@ -604,9 +611,9 @@ prof.get('/students', async (req, res) => {
       AND ($5::text IS NULL OR s.academic_year = $5)
       AND ($6::numeric IS NULL OR s.weekly_available_hours >= $6)
     ORDER BY s.name`, [f.skill, f.course, f.area, f.major, f.year, f.hours]);
+  // Matches are sorted highest first, so the first score per student is their best.
   const bestScores = new Map();
   for (const { student_pid, match_percent } of await professorMatches(req.prof.professor_id)) {
-    // The query returns the highest scores first.
     if (match_percent !== null && !bestScores.has(student_pid)) bestScores.set(student_pid, match_percent);
   }
   for (const student of students) student.match_percent = bestScores.get(student.student_pid) ?? null;
@@ -624,7 +631,7 @@ app.use((req, res) => {
   res.status(404).render('error', { tab: '', message: 'Page not found.' });
 });
 
-app.use((error, req, res, next) => {
+app.use((error, _req, res, next) => {
   if (res.headersSent) return next(error);
   const safe = publicError(error);
   const requestErrors = {

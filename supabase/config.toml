@@ -1,8 +1,10 @@
+# Local Supabase configuration for the persistent applications workspace.
 project_id = "researchdb"
 
 [api]
 enabled = true
 port = 54321
+# Expose the role-scoped views and submission function through PostgREST.
 schemas = ["api"]
 extra_search_path = ["extensions"]
 
@@ -17,4 +19,5 @@ sql_paths = ["../seed.sql"]
 [auth]
 enabled = true
 site_url = "http://127.0.0.1:3000"
+# Users are provisioned separately and linked to a student or professor record.
 enable_signup = false

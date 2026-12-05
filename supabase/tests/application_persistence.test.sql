@@ -1,3 +1,5 @@
+-- Checks local Supabase submission and row-level access with pgTAP.
+-- All test accounts and writes are rolled back at the end.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = extensions, public;
@@ -21,6 +23,7 @@ INSERT INTO researchdb.application_account (auth_user_id, student_pid, professor
   ('10000000-0000-4000-8000-000000000003', 'demo-blair', NULL),
   ('10000000-0000-4000-8000-000000000004', NULL, 'persistence-other-prof');
 
+-- Build date-relative fixtures to test the inclusive deadline on any run date.
 DO $$
 DECLARE
   target_project bigint;
@@ -53,6 +56,7 @@ BEGIN
 END;
 $$;
 
+-- Exercise the API with the same roles and request claims used by PostgREST.
 SET LOCAL ROLE anon;
 SELECT throws_ok('SELECT * FROM api.viewer', '42501', NULL, 'Anonymous users cannot read the API');
 SELECT throws_ok('SELECT api.submit_application(1, ''anonymous'')', '42501', NULL, 'Anonymous users cannot submit');

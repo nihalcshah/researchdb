@@ -1,3 +1,4 @@
+<%# Shows the match score, eligibility, and missing qualifications independently. -%>
 <div><strong>Qualification match</strong> <%= match.match_percent === null ? 'No criteria' : pct(match.match_percent) %></div>
 <div><strong>Eligibility</strong> <%= match.eligible ? 'Eligible' : 'Ineligible' %><%= match.hours_fit ? '' : ' (available hours below requirement)' %></div>
 <%- include('student/missing-criteria', { match }) %>

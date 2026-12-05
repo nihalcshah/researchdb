@@ -1,3 +1,5 @@
+/* Shared visual styles for the demo and signed-in workspaces. */
+
 @font-face {
   font-family: "Source Sans 3";
   src: url("/fonts/source-sans-3-latin-wght-normal.woff2") format("woff2");
@@ -17,6 +19,7 @@
   font-display: swap;
 }
 
+/* Theme, base styles, and accessibility helpers */
 :root {
   --maroon: #861f41;
   --orange: #e5751f;
@@ -38,6 +41,7 @@ a:hover { text-decoration-thickness: 2px; }
 .skip-link:focus { transform: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* Page shell and navigation */
 .bar { border-bottom: 1px solid var(--line); }
 .masthead, main { max-width: 82rem; margin-inline: auto; padding-inline: var(--gutter); }
 .masthead { min-height: 4.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
@@ -56,6 +60,7 @@ h2 { font-size: clamp(1.4rem, 2vw, 1.85rem); font-weight: 600; letter-spacing: -
 h3 { font-size: 1.35rem; font-weight: 600; }
 h4 { font-size: 1.05rem; }
 p { margin: .65rem 0; }
+/* Forms and shared layout components */
 label { display: block; font-weight: 600; margin: 0 0 .95rem; }
 input, select, textarea { display: block; width: 100%; min-width: 0; margin-top: .3rem; border: 1px solid var(--control); border-radius: 2px; padding: .48rem .6rem; min-height: 2.6rem; background: white; color: var(--ink); font: inherit; font-weight: 400; }
 textarea { resize: vertical; }
@@ -108,6 +113,7 @@ td.statement { min-width: 12em; }
 .research-areas input { width: 1.1rem; min-height: 1.1rem; margin: 0; accent-color: var(--maroon); }
 .application-group { margin-top: 2rem; }
 
+/* Opening catalog and qualification summaries */
 .catalog { display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr); gap: clamp(1.75rem, 5vw, 4rem); align-items: start; }
 .filters > summary, .result-count, .terms dt { font: 700 .76rem/1.4 "Source Sans 3", Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .filters > summary { padding: .55rem 0; border-block: 1px solid var(--line); }
@@ -145,6 +151,7 @@ td.statement { min-width: 12em; }
 .terms dt { font-size: .67rem; }
 .terms dd { margin: .12rem 0 0; font-size: .97rem; }
 
+/* Responsive layouts */
 @media (max-width: 960px) {
   .cols.wide-left, .cols.wide-right { grid-template-columns: minmax(0, 1fr); }
 }

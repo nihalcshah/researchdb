@@ -1,4 +1,7 @@
+// Sends application requests to the Supabase Data API with the current user session.
+
 export function applicationApi({ supabaseUrl, publishableKey, accessToken, signal }) {
+  // PostgREST uses separate schema headers for reads and writes.
   async function request(path, body) {
     const headers = { apikey: publishableKey, Authorization: `Bearer ${accessToken}` };
     if (body) {
@@ -23,6 +26,7 @@ export function applicationApi({ supabaseUrl, publishableKey, accessToken, signa
       : Object.hasOwn(messages, error?.code) ? messages[error.code] : 'The request failed. Try again.');
   }
 
+  // The database resolves the viewer role and the submitter from the access token.
   return {
     viewer: async () => (await request('viewer'))[0]?.role,
     openings: () => request('openings?order=application_deadline.asc,opening_title.asc'),

@@ -1,4 +1,4 @@
--- Assertions for the approved dedicated project only. Invalid writes are caught
+-- Verifies the original baseline schema and seed data in the dedicated PostgreSQL demo. Invalid writes are caught
 -- in PL/pgSQL subtransactions; no successful data changes are retained.
 -- Explicit test IDs avoid advancing identity sequences during failure tests.
 DO $$

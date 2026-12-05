@@ -1,3 +1,4 @@
+<%# Renders the filter controls and scored research opening catalog. -%>
 <%- include('../top', { pageTitle: 'Browse openings' }) %>
 <form class="catalog" method="get">
   <details class="filters" id="catalog-filters" open>
@@ -21,7 +22,7 @@
       <div class="actions"><button>Apply filters</button><a href="<%= base %>/openings">Clear all</a></div>
     </div>
   </details>
-  <section class="results" aria-labelledby="result-count">
+  <section aria-labelledby="result-count">
     <div class="catalog-tools">
       <div class="catalog-search">
         <input type="search" aria-label="Search openings" name="q" placeholder="Search the catalog…" value="<%= f.q || '' %>">

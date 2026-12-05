@@ -1,23 +1,17 @@
--- Session-local helpers shared by the web app and database verification.
--- They leave the persistent schema unchanged.
+-- Calculates opening availability and qualification matches for the demo and its tests.
+-- These functions live only for the current database session.
+
+-- An opening accepts applications through its deadline while both records are active.
 CREATE FUNCTION pg_temp.opening_accepts_applications(
  opening_status text, project_status text, deadline date, reference_date date
 ) RETURNS boolean LANGUAGE sql IMMUTABLE STRICT AS $$
  SELECT opening_status = 'open' AND project_status = 'active' AND deadline >= reference_date;
 $$;
 
--- Draft formula: Required weight 2, Preferred weight 1. Thresholds must be met.
--- Eligibility requires ALL Required skills/courses plus sufficient available hours.
--- Scores describe qualification coverage, not acceptance probability.
--- Not a production view; no access policies or credentials are introduced.
--- BASELINE PLACEHOLDERS pending team discussion, not agreed product rules:
--- 2:1 weights are provisional. Required criteria are hard eligibility gates;
--- hours are also a hard gate, independently of the score. Availability is checked
--- per opening, not reduced by other commitments. No partial skill credit.
--- Course presence ignores grades: a stored F currently satisfies a course.
--- Interests, experience years and recruiting status do not influence ranking.
--- Zero criteria => NULL score, but hours-fit still makes eligibility true.
--- Existing applicants can be reviewed after an opening becomes unavailable.
+-- Return one assessment per student and opening as of the supplied reference date.
+-- Required criteria contribute two points each and preferred criteria contribute one.
+-- Eligibility requires every required criterion and enough hours for this opening.
+-- No criteria yields a NULL score. Include unavailable openings for historical review.
 CREATE FUNCTION pg_temp.qualification_matches(
  reference_date date, include_unavailable boolean DEFAULT false
 ) RETURNS TABLE (
@@ -26,6 +20,7 @@ CREATE FUNCTION pg_temp.qualification_matches(
  missing_required_items text[], missing_preferred_items text[], match_percent numeric,
  available boolean, qualifications jsonb
 ) LANGUAGE sql STABLE AS $$
+-- Give skill and course requirements the same shape for assessment.
 WITH criteria AS (
  SELECT opening_id, 'skill' kind, skill_name criterion, requirement_type,
         min_proficiency FROM researchdb.required_skill
@@ -33,6 +28,8 @@ WITH criteria AS (
  SELECT opening_id, 'course', course_code, requirement_type, NULL::smallint
  FROM researchdb.required_course
 ), assessed AS (
+ -- Start from every student and opening so pairs with zero criteria are preserved.
+ -- Skills require the full threshold. Course completion is based on record presence.
  SELECT s.student_pid,s.name,o.opening_id,o.opening_title,
    s.weekly_available_hours>=o.hours_per_week AS hours_fit,
    pg_temp.opening_accepts_applications(
@@ -48,6 +45,7 @@ WITH criteria AS (
  LEFT JOIN researchdb.student_skill ss ON c.kind='skill' AND ss.student_pid=s.student_pid AND ss.skill_name=c.criterion
  LEFT JOIN researchdb.courses_completed cc ON c.kind='course' AND cc.student_pid=s.student_pid AND cc.course_code=c.criterion
 ), coverage AS (
+ -- Collect evidence and missing criteria while summing earned and possible points.
  SELECT student_pid,name,opening_id,opening_title,hours_fit,available,
    count(criterion) AS total_criteria,
    count(*) FILTER (WHERE requirement_type='Required' AND NOT met) AS missing_required,

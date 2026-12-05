@@ -1,3 +1,5 @@
+// Manages sign-in, application submission, and applicant review in the browser.
+
 import { applicationApi } from './application-api.js';
 import { createApplicationSession } from './application-session.js';
 
@@ -20,6 +22,7 @@ const openingDetails = document.querySelector('#opening-details');
 const openingDescription = document.querySelector('#opening-description');
 const openingsEmpty = document.querySelector('#openings-empty');
 const submitButton = form.querySelector('button');
+// Format timestamps for campus time and keep date-only deadlines on their stored day.
 const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'America/New_York' });
 const deadline = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 let currentView;
@@ -34,6 +37,7 @@ function client(session, signal) {
   return applicationApi({ supabaseUrl, publishableKey, accessToken: session.accessToken, signal });
 }
 
+// Use textContent so statements and titles display as text even if they contain markup.
 function text(tag, value) {
   const element = document.createElement(tag);
   element.textContent = value;
@@ -43,7 +47,7 @@ function text(tag, value) {
 function renderList(container, applications, forProfessor) {
   const cards = applications.map(application => {
     const card = document.createElement('article');
-    card.className = 'box thin';
+    card.className = 'box';
     const applied = date.format(new Date(application.applied_at));
     const label = application.status.replaceAll('_', ' ');
     card.append(text('h3', application.opening_title),
@@ -75,6 +79,7 @@ function renderStudent(openings, applications) {
   student.hidden = false;
 }
 
+// Cancel stale requests and clear personal data before loading a new session or role.
 async function loadWorkspace(notice = '') {
   currentView?.controller.abort();
   const controller = new AbortController();
@@ -139,6 +144,7 @@ form.addEventListener('submit', async event => {
   try {
     const session = await applicationSession.getSession();
     if (view.controller.signal.aborted) return;
+    // Check that the account did not change between rendering and submitting the form.
     if (!session?.accessToken || session.userId !== view.userId) {
       await loadWorkspace();
       return;
@@ -152,6 +158,7 @@ form.addEventListener('submit', async event => {
   }
 });
 
+// Supabase email invitations and recovery links can open the password setup view.
 const linkParams = new URLSearchParams(window.location.hash.slice(1));
 const linkType = linkParams.get('type');
 let settingPassword = linkParams.has('access_token') && ['invite', 'recovery'].includes(linkType);

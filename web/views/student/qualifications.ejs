@@ -1,6 +1,7 @@
+<%# Combines the score and eligibility summary with the full qualification breakdown. -%>
 <%- include('../match', { match }) %>
 <% if (match.qualifications.length) { %>
-<details<%= expanded ? ' open' : '' %>>
+<details open>
   <summary>Qualification breakdown</summary>
   <%- include('criteria', { match }) %>
 </details>

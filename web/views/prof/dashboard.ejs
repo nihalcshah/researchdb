@@ -1,3 +1,4 @@
+<%# Summarizes the professor’s projects, openings, and suggested students. -%>
 <%- include('../top', { pageTitle: 'Professor dashboard' }) %>
 <div class="cols wide-left">
   <div>
@@ -7,7 +8,7 @@
       <div><b><%= stats.applications %></b><span><a href="<%= base %>/applications">Applications</a></span></div>
       <div><b><%= stats.not_reviewed %></b><span>Not yet reviewed</span></div>
     </div>
-    <div class="box tall">
+    <div class="box">
       <h2>My openings</h2>
       <table>
         <tr><th>Opening</th><th>Project</th><th>Status</th><th>Positions</th><th>Apps</th><th>Deadline</th></tr>
@@ -24,7 +25,7 @@
       </table>
     </div>
   </div>
-  <div class="box tall">
+  <div class="box">
     <h2>Suggested Students</h2>
     <% suggested.forEach(name => { %><p class="tight"><%= name %></p><% }) %>
   </div>

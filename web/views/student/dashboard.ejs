@@ -1,6 +1,7 @@
+<%# Summarizes current matches and application activity for the selected student. -%>
 <%- include('../top', { pageTitle: 'Student dashboard' }) %>
 <div class="cols wide-left">
-  <div class="box tall">
+  <div class="box">
     <h2>Top Matches</h2>
     <% if (!matches.length) { %><p>No openings are currently accepting applications.</p><% } else { %>
     <table>
@@ -19,7 +20,7 @@
     <% } %>
   </div>
   <div>
-    <div class="box thin">
+    <div class="box">
       <h3>My applications</h3>
       <div class="tiles">
         <div><b><%= counts.active %></b><span>Active</span></div>

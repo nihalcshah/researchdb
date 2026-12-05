@@ -1,6 +1,7 @@
+<%# Lists applications for led projects and provides the status editor. -%>
 <%- include('../top', { pageTitle: opening ? `Applications for ${opening.opening_title}` : 'Applications' }) %>
 <% if (opening) { %><p><a href="<%= base %>/applications">All Applications</a></p><% } %>
-<div class="box tall">
+<div class="box">
   <% if (!rows.length) { %><p>No applications to review.</p><% } else { %>
   <table>
     <tr><th>Student</th><th>Opening</th><th>Qualifications</th><th>Statement of Interest</th><th>Applied</th><th>Status</th></tr>

@@ -1,3 +1,4 @@
+-- Demonstrates matching, applicant review, and the baseline security summary.
 -- Run after schema.sql and seed.sql. Load matching.sql in the same SQL session.
 -- The fixed reference date keeps the fictional verification fixtures reproducible.
 SELECT student_pid,name,opening_id,opening_title,eligible,missing_required,hours_fit,total_criteria,
@@ -14,7 +15,7 @@ JOIN researchdb.project_lead l USING(project_id)
 WHERE l.professor_id='demo-prof-1'
 ORDER BY a.application_id;
 
--- Integrity/security summary: expect 20 tables, all with RLS, zero public policies.
+-- Check that the baseline has 20 tables and row-level security enabled on all of them.
 SELECT count(*) AS table_count, bool_and(c.relrowsecurity) AS all_rls_enabled
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
 WHERE n.nspname='researchdb' AND c.relkind='r';

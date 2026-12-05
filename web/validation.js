@@ -1,4 +1,6 @@
-// These errors contain messages that are safe to show on forms and error pages.
+// Validates HTML form fields and record IDs before they reach database queries.
+
+// InputError messages are safe to show on forms and error pages.
 export class InputError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -6,6 +8,7 @@ export class InputError extends Error {
   }
 }
 
+// Reject repeated or malformed inputs where the form expects one text value.
 export function optionalText(value, label) {
   if (value === undefined) return null;
   if (typeof value !== 'string' || value.includes('\0')) {
@@ -37,6 +40,7 @@ export function choice(value, allowed, label) {
   return value;
 }
 
+// Round-trip the date because JavaScript can normalize invalid dates into the next month.
 export function dateField(value, label, { optional = false } = {}) {
   const date = optionalText(value, label);
   if (date === null && !optional) throw new InputError(`Set the ${label}.`);
@@ -49,6 +53,7 @@ export function dateField(value, label, { optional = false } = {}) {
   return date;
 }
 
+// Keep PostgreSQL bigint IDs as strings to avoid rounding them in JavaScript.
 export function recordId(value, label, status = 404) {
   if (typeof value !== 'string' || !/^[1-9]\d{0,18}$/.test(value) ||
       BigInt(value) > 9223372036854775807n) {

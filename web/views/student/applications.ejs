@@ -1,5 +1,6 @@
+<%# Groups a student’s applications by status and displays submission feedback. -%>
 <%- include('../top', { pageTitle: 'My applications', narrowPage: true }) %>
-<div class="narrow">
+<div>
   <% if (submitted) { %>
     <p role="status">Application submitted for <strong><%= submitted.opening_title %></strong>.</p>
   <% } %>

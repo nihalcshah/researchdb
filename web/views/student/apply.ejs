@@ -1,12 +1,13 @@
+<%# Shows opening details, the student’s qualification breakdown, and the application form. -%>
 <%- include('../top', { pageTitle: o.opening_title, narrowPage: true }) %>
-<div class="narrow">
+<div>
   <p><a href="<%= base %>/openings">Browse Openings</a></p>
   <section class="box">
     <h2>Opening details</h2>
     <p class="statement"><%= o.description %></p>
     <%- include('opening-info', { opening: o }) %>
     <p><strong>Positions:</strong> <%= o.no_of_positions %> · <strong>Lab location:</strong> <%= o.lab_location %></p>
-    <%- include('qualifications', { match: o, expanded: true }) %>
+    <%- include('qualifications', { match: o }) %>
     <h2>From My Profile</h2>
     <p><%= [s.name, s.academic_year, p.majors, p.minors].filter(Boolean).join(' · ') %> · <%= num(s.weekly_available_hours) %> available hrs/week</p>
     <p><strong>Skills:</strong> <%= p.skills || 'None listed' %> · <strong>Completed courses:</strong> <%= p.courses || 'None listed' %></p>

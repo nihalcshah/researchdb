@@ -1,3 +1,4 @@
+<%# Lists the evidence used to evaluate each skill or course criterion. -%>
 <% if (match.qualifications.length) { %>
   <% requirementTypes.forEach(type => { %>
     <% const items = match.qualifications.filter(item => item.type === type); %>

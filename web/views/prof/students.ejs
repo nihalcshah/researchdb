@@ -1,3 +1,4 @@
+<%# Shows the student search filters and best match for each result. -%>
 <%- include('../top', { pageTitle: 'Find students' }) %>
 <form method="get" class="cols wide-right">
   <div class="box">
@@ -15,7 +16,7 @@
     <label>Weekly Hours <input type="number" name="hours" min="0" step="any" value="<%= f.hours ?? '' %>"></label>
     <button>Search</button>
   </div>
-  <div class="box tall">
+  <div class="box">
     <% if (!students.length) { %><p>No students match these filters.</p><% } else { %>
     <table>
       <tr><th>Student</th><th>Major - Year</th><th>Key Skills</th><th>Hrs/Wk</th><th>Best qualification match</th></tr>

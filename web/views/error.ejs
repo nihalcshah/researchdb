@@ -1,5 +1,6 @@
+<%# Displays safe request errors with a link back to the relevant page. -%>
 <%- include('top', { error: null, pageTitle: "Request unsuccessful", narrowPage: true }) %>
-<div class="box narrow">
+<div class="box">
   <p class="error" role="alert"><%= message %></p>
   <a href="<%= locals.back || locals.base || '/' %>"><%= locals.back ? 'Back to opening' : locals.base ? 'Back to dashboard' : 'Back to home' %></a>
 </div>

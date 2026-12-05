@@ -1,3 +1,4 @@
+-- Adds Supabase account links, role-scoped reads, and persistent application submission.
 CREATE SCHEMA api;
 REVOKE ALL ON SCHEMA api FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA api, researchdb TO authenticated;
@@ -39,6 +40,7 @@ CREATE POLICY project_lead_read_self ON researchdb.project_lead
     professor_id = (SELECT professor_id FROM researchdb.application_account)
   );
 
+-- Application history is visible to the submitting student and the project leads.
 CREATE POLICY application_read_student_or_lead ON researchdb.application
   FOR SELECT TO authenticated USING (
     student_pid = (SELECT student_pid FROM researchdb.application_account)
@@ -61,6 +63,8 @@ CREATE POLICY student_read_self_or_led_applicant ON researchdb.student
     )
   );
 
+-- These views use the caller’s permissions so the table policies still apply.
+-- Return bigint identifiers as text to preserve their precision in JavaScript.
 CREATE VIEW api.viewer WITH (security_invoker = true) AS
   SELECT CASE WHEN student_pid IS NOT NULL THEN 'student' ELSE 'professor' END AS role
   FROM researchdb.application_account;
@@ -148,6 +152,7 @@ CREATE POLICY writer_application_read_own ON researchdb.application
     student_pid = (SELECT student_pid FROM researchdb.application_account)
   );
 
+-- Resolve the student from the verified request and return the saved application ID.
 CREATE FUNCTION researchdb.submit_application(p_opening_id bigint, p_statement text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -167,6 +172,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Enter a statement of interest.';
   END IF;
 
+  -- Hold shared locks through the insert so the opening or project cannot close mid-submit.
   SELECT o.opening_status, p.project_status, o.application_deadline
     INTO opening_status, project_status, deadline
   FROM researchdb.research_opening o
@@ -179,6 +185,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'PT409', MESSAGE = 'This opening is no longer accepting applications.';
   END IF;
 
+  -- The unique key also rejects concurrent submissions from the same student.
   INSERT INTO researchdb.application (student_pid, opening_id, statement_of_interest)
     VALUES (caller_student, p_opening_id, btrim(p_statement))
     ON CONFLICT (student_pid, opening_id) DO NOTHING

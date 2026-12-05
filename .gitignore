@@ -1,9 +1,12 @@
+# Dependencies, machine-local files, and logs
 node_modules/
 .DS_Store
 .env
 .env.*
 !.env.example
 *.log
+/verification-results.json
+# Local academic assistance records
 ACTUAL_AI_ASSISTANCE_DRAFT.md
 HYPOTHETICAL_PROMPT_EXAMPLES.md
 AI_USAGE_LOG*
